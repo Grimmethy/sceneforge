@@ -12,8 +12,6 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from . import store
 
-_session = None
-
 
 def load(data):
     return Image.open(io.BytesIO(data))
@@ -26,13 +24,19 @@ def to_png(img):
 
 
 def cut_out(img):
-    """RGB on a plain ground -> RGBA with the character alone."""
-    global _session
+    """RGB on a plain ground -> RGBA with the character alone.
+
+    The ONNX session is NOT kept between calls: it holds ~1.2 GB of RAM, and this box shares 20 GB
+    with ComfyUI and Ollama (PromptForge refuses to generate below 2 GB available)."""
+    import gc
     from rembg import new_session, remove
-    if _session is None:
-        os.environ.setdefault("U2NET_HOME", os.path.join(store.ROOT, ".models"))
-        _session = new_session("isnet-anime")
-    return remove(img.convert("RGB"), session=_session)
+    os.environ.setdefault("U2NET_HOME", os.path.join(store.ROOT, ".models"))
+    session = new_session("isnet-anime")
+    try:
+        return remove(img.convert("RGB"), session=session)
+    finally:
+        del session
+        gc.collect()
 
 
 def keep_main_figure(rgba, reach=8):
