@@ -1,0 +1,98 @@
+import io
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
+os.environ["SCENEFORGE_DATA"] = tempfile.mkdtemp(prefix="sf-test-")
+
+from PIL import Image  # noqa: E402
+
+import app as forge  # noqa: E402
+from core import cut, store  # noqa: E402
+
+
+def png(color, size=(100, 100), mode="RGB"):
+    buf = io.BytesIO()
+    Image.new(mode, size, color).save(buf, "PNG")
+    return buf.getvalue()
+
+
+class AppTest(unittest.TestCase):
+    def setUp(self):
+        self.c = forge.app.test_client()
+
+    def test_health_and_library_round_trip(self):
+        self.assertTrue(self.c.get("/api/health").get_json()["ok"])
+        r = self.c.post("/api/backgrounds/upload?name=Field", data=png((10, 120, 10), (200, 100)))
+        self.assertEqual(r.status_code, 200)
+        bid = r.get_json()["id"]
+        self.assertEqual(self.c.get("/api/backgrounds").get_json()[0]["id"], bid)
+        self.assertEqual(self.c.get("/api/backgrounds/%s/image" % bid).status_code, 200)
+        s = self.c.post("/api/sprites/upload?name=Goat", data=png((200, 0, 0, 255), (40, 100), "RGBA")).get_json()
+        self.assertEqual(self.c.get("/api/sprites/%s/image" % s["id"]).status_code, 200)
+        self.assertEqual(self.c.patch("/api/sprites/%s" % s["id"], json={"name": "Goat 2"}).get_json()["name"], "Goat 2")
+        self.assertEqual(self.c.delete("/api/sprites/%s" % s["id"]).status_code, 200)
+        self.assertNotIn(s["id"], [a["id"] for a in self.c.get("/api/sprites").get_json()])
+
+    def test_rejects_bad_input(self):
+        self.assertEqual(self.c.post("/api/backgrounds/upload", data=b"not an image").status_code, 400)
+        self.assertEqual(self.c.get("/api/bogus").status_code, 404)
+        self.assertEqual(self.c.get("/api/sprites/..%2Fx/image").status_code, 404)
+        self.assertEqual(self.c.post("/api/sprites/generate", json={}).status_code, 400)
+
+    def test_scene_save_validates_and_exports(self):
+        bid = self.c.post("/api/backgrounds/upload?name=B", data=png((50, 50, 200), (320, 180))).get_json()["id"]
+        sid = self.c.post("/api/sprites/upload?name=S", data=png((255, 0, 0, 255), (40, 100), "RGBA")).get_json()["id"]
+        sc = self.c.post("/api/scenes", json={"name": "Test"}).get_json()
+        sc.update(background={"id": bid}, width=640, height=360,
+                  layers=[{"id": "a", "sprite": sid, "x": 0.5, "y": 0.9, "h": 0.5}, {"id": "b", "sprite": "gone", "x": 0.2}])
+        saved = self.c.put("/api/scenes/" + sc["id"], json=sc).get_json()
+        self.assertEqual(len(saved["layers"]), 2)
+        r = self.c.post("/api/scenes/%s/export" % sc["id"])
+        self.assertEqual(r.status_code, 200)
+        img = Image.open(io.BytesIO(r.data)).convert("RGB")
+        self.assertEqual(img.size, (640, 360))
+        self.assertNotEqual(img.getpixel((320, 250)), img.getpixel((10, 10)))      # sprite body over the sky
+        bad = dict(sc, layers=[{"sprite": "x", "h": "tall"}])
+        self.assertEqual(self.c.put("/api/scenes/" + sc["id"], json=bad).status_code, 400)
+
+    def test_eraser_edit_and_restore(self):
+        sid = self.c.post("/api/sprites/upload?name=E", data=png((255, 0, 0, 255), (40, 100), "RGBA")).get_json()["id"]
+        edited = Image.new("RGBA", (40, 100), (255, 0, 0, 255))
+        edited.paste((0, 0, 0, 0), (0, 0, 40, 50))
+        buf = io.BytesIO()
+        edited.save(buf, "PNG")
+        self.assertEqual(self.c.put("/api/sprites/%s/image" % sid, data=buf.getvalue()).status_code, 200)
+        cur = Image.open(io.BytesIO(self.c.get("/api/sprites/%s/image" % sid).data))
+        self.assertEqual(cur.getpixel((5, 5))[3], 0)
+        self.assertEqual(self.c.post("/api/sprites/%s/restore" % sid).status_code, 200)
+        cur = Image.open(io.BytesIO(self.c.get("/api/sprites/%s/image" % sid).data))
+        self.assertEqual(cur.getpixel((5, 5))[3], 255)
+
+
+class CutTest(unittest.TestCase):
+    def test_keep_main_figure_drops_far_blob_keeps_near_small_one(self):
+        im = Image.new("RGBA", (300, 200), (0, 0, 0, 0))
+        im.paste((0, 0, 0, 255), (10, 10, 110, 190))        # figure
+        im.paste((0, 0, 0, 255), (114, 100, 124, 110))      # a held prop right beside it
+        im.paste((0, 0, 0, 255), (250, 150, 290, 190))      # a stray far away
+        a = cut.keep_main_figure(im).split()[3]
+        self.assertEqual(a.getpixel((50, 50)), 255)
+        self.assertEqual(a.getpixel((119, 105)), 255)
+        self.assertEqual(a.getpixel((270, 170)), 0)
+
+    def test_flip_and_missing_assets(self):
+        sc = {"width": 100, "height": 100, "background": None,
+              "layers": [{"sprite": "s", "x": .5, "y": 1.0, "h": .5, "flip": True, "shadow": False, "tint": 0, "opacity": 1},
+                         {"sprite": "missing", "x": .5, "y": 1.0, "h": .5, "flip": False, "shadow": False, "tint": 0, "opacity": 1}]}
+        spr = Image.new("RGBA", (20, 40), (0, 0, 255, 255))
+        spr.paste((255, 0, 0, 255), (0, 0, 10, 40))          # red left half, blue right half
+        out = cut.composite(sc, lambda i: None, lambda i: spr if i == "s" else None)
+        self.assertEqual(out.getpixel((60, 75)), (255, 0, 0))   # flipped: red is now on the right
+        self.assertEqual(out.getpixel((40, 75)), (0, 0, 255))
+
+
+if __name__ == "__main__":
+    unittest.main()

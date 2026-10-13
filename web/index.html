@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SceneForge</title><link rel="stylesheet" href="style.css"></head><body>
+<header>
+  <h1>🎬 SceneForge</h1>
+  <nav><button data-view="scenes" class="on">Scenes</button><button data-view="sprites">Sprites</button><button data-view="backgrounds">Backdrops</button><button data-view="about">About</button></nav>
+  <span class="grow"></span><span id="status" class="muted"></span>
+</header>
+
+<section class="view" id="v-scenes">
+  <div class="bar" style="margin-top:10px">
+    <select id="sceneSel" title="Scene"></select>
+    <button id="newScene">New scene</button>
+    <input type="text" id="sceneName" size="22" title="Scene name">
+    <button id="saveScene" class="primary">Save</button>
+    <button id="exportScene" title="Composite on the server and download the PNG">Export PNG</button>
+    <button id="delScene" title="Delete this scene (assets stay)">Delete</button>
+    <span class="muted" id="sceneInfo"></span>
+  </div>
+  <div class="editor">
+    <div class="panel"><h3>Backdrops <span class="muted">(click to set)</span></h3><div class="thumbs" id="bgPick"></div>
+      <h3>Sprites <span class="muted">(click to add)</span></h3><div class="thumbs" id="spPick"></div></div>
+    <div id="stageWrap"><canvas id="stage"></canvas>
+      <div class="muted" style="margin-top:6px">Drag a character to move it (the dot is its feet) · mouse wheel resizes · arrow keys nudge · Delete removes · [ and ] change the layer order</div></div>
+    <div class="panel"><h3>Layers <span class="muted">(top = front)</span></h3><div id="layerList"></div><div class="props" id="props"></div></div>
+  </div>
+</section>
+
+<section class="view" id="v-sprites" hidden>
+  <div class="form" id="spForm">
+    <label>Character<select id="spChar"></select></label>
+    <label>Condition<select id="spCond"></select></label>
+    <label>Expression<select id="spExpr"></select></label>
+    <label>Pose guide<select id="spPose"></select></label>
+    <label>Style<select id="spStyle"></select></label>
+    <label>Seed (blank = random)<input type="number" id="spSeed"></label>
+    <label>How many<input type="number" id="spBatch" value="1" min="1" max="8"></label>
+    <label class="wide">What are they doing?<input type="text" id="spAction" placeholder="e.g. crouched, arms raised to shield the head"></label>
+    <div class="wide bar"><button class="primary" id="spGo">Generate sprite</button><span id="spStatus" class="muted"></span>
+      <span class="grow"></span><label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="upCut" checked> cut out background</label>
+      <input type="file" id="spFile" accept="image/*" multiple></div>
+  </div>
+  <div class="cards" id="spCards"></div>
+</section>
+
+<section class="view" id="v-backgrounds" hidden>
+  <div class="form" id="bgForm">
+    <label>Style<select id="bgStyle"></select></label>
+    <label>Seed (blank = random)<input type="number" id="bgSeed"></label>
+    <label>How many<input type="number" id="bgBatch" value="1" min="1" max="8"></label>
+    <label class="wide">Describe the scene (no people)<input type="text" id="bgText" placeholder="e.g. muddy village square at dawn, a bell tower, timber cottages, grey mist"></label>
+    <div class="wide bar"><button class="primary" id="bgGo">Generate backdrop</button><span id="bgStatus" class="muted"></span>
+      <span class="grow"></span><input type="file" id="bgFile" accept="image/*" multiple></div>
+  </div>
+  <div class="cards" id="bgCards"></div>
+</section>
+
+<section class="view" id="v-about" hidden>
+  <div class="card" style="margin-top:12px"><p class="muted" id="tagline"></p><p id="role"></p>
+    <p><b>Consumes:</b> <span id="consumes"></span></p><p><b>Consumed by:</b> <span id="consumed_by"></span></p>
+    <div id="backlog"></div><h3>Needs</h3><ul id="deps"></ul><h3>Risks</h3><ul id="risks"></ul><table id="routes"></table></div>
+</section>
+
+<div class="modal" id="editor" hidden><div class="mbox">
+  <div class="bar"><b id="edName"></b><span class="grow"></span>
+    <label>Brush <input type="range" id="edSize" min="4" max="120" value="28"></label>
+    <button id="edErase" class="primary">Erase</button><button id="edRestore">Paint back</button>
+    <button id="edClean" title="Remove every separate blob except the main figure">Keep main figure</button>
+    <button id="edRecut" title="Run the cut-out again from the original">Re-cut</button>
+    <button id="edOrig" title="Undo all edits">Restore original</button>
+    <button id="edSave" class="primary">Save</button><button id="edClose">Close</button></div>
+  <div class="checker" style="overflow:auto"><canvas id="edCanvas"></canvas></div>
+  <div class="muted">Erase paints transparent; "Paint back" restores pixels from the original cut-out. Save writes the sprite.</div>
+</div></div>
+<script src="app.js"></script></body></html>

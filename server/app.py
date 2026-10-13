@@ -1,0 +1,272 @@
+"""SceneForge -- Flask backend.
+
+Hand-built layered scenes: a library of backdrops and cut-out character sprites (generated through
+PromptForge or uploaded), a scene editor where YOU place them, and a PNG export. Binds 127.0.0.1 only
+and is embedded as an <iframe> in the agent-manager dashboard (Forges group).
+"""
+
+import io
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from flask import Flask, jsonify, request, send_file, send_from_directory  # noqa: E402
+
+from core import cut, gen, store  # noqa: E402
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(_HERE)
+WEB_DIR = os.path.join(ROOT, "web")
+BACKLOG = os.path.join(ROOT, "Docs", "BACKLOG.md")
+PORT = int(os.environ.get("SCENEFORGE_PORT", "7439"))
+MAX_UPLOAD = 40 * 1024 * 1024
+
+INFO = {
+    "tagline": "Build scenes like old-school image layers: a backdrop plus cut-out characters you place yourself",
+    "role": "A hands-on compositor. Generates (through PromptForge) or imports backdrops and character sprites, cuts sprites out, lets you erase stray bits by hand, and arranges them on a canvas with feet, size, flip, shadow and tint. Exports PNG frames that StoryForge/VideoForge can use.",
+    "port": 7439,
+    "consumes": "PromptForge `/api/generate` (backdrops, sprites); CharacterForge via PromptForge (characters, conditions)",
+    "consumed_by": "StoryForge (planned: shots reference scenes), VideoForge",
+    "deps": ["PromptForge on :7430 and ComfyUI for generating; uploads and the editor work without them",
+             "rembg isnet-anime model in .models (downloaded on first cut-out)"],
+    "risks": ["Generated sprites sometimes arrive with a companion animal or a prop attached; use the eraser or Keep main figure.",
+              "Browser preview and server export share one formula but are separate code: check the exported PNG."],
+    "routes": [
+        {"method": "GET", "path": "/api/options", "desc": "characters, conditions, expressions, styles, poses for the forms"},
+        {"method": "GET", "path": "/api/backgrounds | /api/sprites", "desc": "asset library"},
+        {"method": "POST", "path": "/api/backgrounds|sprites/generate", "desc": "PromptForge job -> {job_id}"},
+        {"method": "POST", "path": "/api/backgrounds|sprites/upload?name=", "desc": "raw image body (sprites: ?cutout=1 to cut out)"},
+        {"method": "PUT", "path": "/api/sprites/<id>/image", "desc": "replace a sprite with an edited PNG (eraser)"},
+        {"method": "POST", "path": "/api/sprites/<id>/clean|recut|restore", "desc": "keep main figure / re-run cut-out / undo manual edits"},
+        {"method": "GET", "path": "/api/jobs/<id>", "desc": "generation job progress"},
+        {"method": "GET|POST", "path": "/api/scenes", "desc": "list / save scenes"},
+        {"method": "POST", "path": "/api/scenes/<id>/export", "desc": "composite on the server -> PNG"},
+    ],
+}
+
+app = Flask(__name__, static_folder=None)
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD
+
+
+@app.after_request
+def _no_frame_block(resp):
+    resp.headers.pop("X-Frame-Options", None)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.errorhandler(store.StoreError)
+def _bad(e):
+    return jsonify({"error": str(e)}), 400
+
+
+def read_backlog():
+    out, section = [], None
+    if not os.path.exists(BACKLOG):
+        return out
+    with open(BACKLOG, encoding="utf-8") as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if line.startswith("## "):
+                section = {"section": line[3:].strip(), "items": []}
+                out.append(section)
+            m = re.match(r"\s*- \[( |x)\] (.*)", line)
+            if m and section is not None:
+                section["items"].append({"done": m.group(1) == "x", "text": m.group(2).strip()})
+    return out
+
+
+@app.route("/")
+def index():
+    return send_from_directory(WEB_DIR, "index.html")
+
+
+@app.route("/<path:path>")
+def static_files(path):
+    if path.startswith("api/"):
+        return jsonify({"error": "not found"}), 404
+    if os.path.isfile(os.path.join(WEB_DIR, path)):
+        return send_from_directory(WEB_DIR, path)
+    return send_from_directory(WEB_DIR, "index.html")
+
+
+@app.route("/api/health")
+def health():
+    return jsonify({"ok": True, "app": "sceneforge", "stub": False})
+
+
+@app.route("/api/sceneforge/config")
+def config():
+    return jsonify({**INFO, "url": os.environ.get("SCENEFORGE_URL", "http://localhost:%d" % PORT)})
+
+
+@app.route("/api/backlog")
+def backlog():
+    return jsonify(read_backlog())
+
+
+@app.route("/api/options")
+def options():
+    try:
+        return jsonify(gen.pf_options())
+    except Exception as e:
+        return jsonify({"error": "PromptForge is not reachable (%s)" % (e,), "characters": [], "expressions": [], "styles": [],
+                        "checkpoints": [], "poses": ["stand", "cower", "arm_up", "none"]}), 200
+
+
+# assets -----------------------------------------------------------------------------------------
+
+def _kind(kind):
+    if kind not in store.KINDS:
+        raise store.StoreError("unknown asset kind")
+    return kind
+
+
+def _body_image():
+    data = request.get_data()
+    if not data:
+        raise store.StoreError("send the image as the request body")
+    try:
+        return cut.load(data)
+    except Exception:
+        raise store.StoreError("that is not a readable image")
+
+
+@app.route("/api/<kind>", methods=["GET"])
+def assets(kind):
+    if kind not in store.KINDS:
+        return jsonify({"error": "not found"}), 404
+    return jsonify(store.list_assets(kind))
+
+
+@app.route("/api/<kind>/<aid>/image")
+def asset_image(kind, aid):
+    _kind(kind)
+    p = store.asset_path(kind, aid, orig=request.args.get("orig") == "1")
+    if not os.path.isfile(p):
+        return jsonify({"error": "not found"}), 404
+    return send_file(p, mimetype="image/png")
+
+
+@app.route("/api/<kind>/<aid>", methods=["PATCH", "DELETE"])
+def asset_edit(kind, aid):
+    _kind(kind)
+    if request.method == "DELETE":
+        store.delete_asset(kind, aid)
+        return jsonify({"ok": True})
+    name = str((request.get_json(silent=True) or {}).get("name") or "").strip()
+    if not name:
+        raise store.StoreError("name is required")
+    return jsonify(store.update_meta(kind, aid, name=name[:80]))
+
+
+@app.route("/api/<kind>/generate", methods=["POST"])
+def asset_generate(kind):
+    _kind(kind)
+    b = request.get_json(silent=True) or {}
+    try:
+        jid = gen.start(kind, b, batch=max(1, min(8, int(b.get("batch") or 1))))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({"job_id": jid})
+
+
+@app.route("/api/jobs/<jid>")
+def job_get(jid):
+    j = gen.job(jid)
+    return (jsonify(j), 200) if j else (jsonify({"error": "unknown job"}), 404)
+
+
+@app.route("/api/<kind>/upload", methods=["POST"])
+def asset_upload(kind):
+    _kind(kind)
+    img = _body_image()
+    name = request.args.get("name") or "upload"
+    if kind == "backgrounds":
+        m = store.save_asset(kind, cut.to_png(img.convert("RGB")), name, {"source": "upload"})
+    else:
+        if request.args.get("cutout") == "1":
+            png = cut.to_png(cut.cut_out(img))
+        else:
+            png = cut.to_png(img.convert("RGBA"))
+        m = store.save_asset(kind, png, name, {"source": "upload"}, orig_bytes=png)
+    return jsonify(m)
+
+
+@app.route("/api/sprites/<aid>/image", methods=["PUT"])
+def sprite_replace(aid):
+    img = _body_image().convert("RGBA")
+    if not store.get_meta("sprites", aid):
+        return jsonify({"error": "not found"}), 404
+    store.save_asset("sprites", cut.to_png(img), None, {"edited": True}, aid=aid)
+    return jsonify(store.get_meta("sprites", aid))
+
+
+@app.route("/api/sprites/<aid>/<action>", methods=["POST"])
+def sprite_action(aid, action):
+    if not store.get_meta("sprites", aid):
+        return jsonify({"error": "not found"}), 404
+    cur, orig = store.asset_path("sprites", aid), store.asset_path("sprites", aid, orig=True)
+    if action == "clean":
+        out = cut.keep_main_figure(cut.load(open(cur, "rb").read()))
+    elif action == "restore":
+        if not os.path.isfile(orig):
+            return jsonify({"error": "no original kept for this sprite"}), 409
+        out = cut.load(open(orig, "rb").read())
+    elif action == "recut":
+        out = cut.cut_out(cut.load(open(orig if os.path.isfile(orig) else cur, "rb").read()))
+    else:
+        return jsonify({"error": "unknown action"}), 404
+    store.save_asset("sprites", cut.to_png(out), None, {"edited": action != "restore"}, aid=aid)
+    return jsonify(store.get_meta("sprites", aid))
+
+
+# scenes -----------------------------------------------------------------------------------------
+
+@app.route("/api/scenes", methods=["GET", "POST"])
+def scenes():
+    if request.method == "GET":
+        return jsonify(store.list_scenes())
+    b = request.get_json(silent=True) or {}
+    s = store.blank_scene(str(b.get("name") or "Untitled scene"))
+    return jsonify(store.save_scene(s))
+
+
+@app.route("/api/scenes/<sid>", methods=["GET", "PUT", "DELETE"])
+def scene(sid):
+    if request.method == "DELETE":
+        store.delete_scene(sid)
+        return jsonify({"ok": True})
+    if request.method == "PUT":
+        b = request.get_json(silent=True) or {}
+        b["id"] = sid
+        return jsonify(store.save_scene(b))
+    s = store.get_scene(sid)
+    return (jsonify(s), 200) if s else (jsonify({"error": "not found"}), 404)
+
+
+def _open(kind):
+    def f(aid):
+        p = store.asset_path(kind, aid)
+        return cut.load(open(p, "rb").read()) if os.path.isfile(p) else None
+    return f
+
+
+@app.route("/api/scenes/<sid>/export", methods=["POST", "GET"])
+def scene_export(sid):
+    s = store.get_scene(sid)
+    if not s:
+        return jsonify({"error": "not found"}), 404
+    s = store.clean_scene(s)
+    frame = cut.composite(s, _open("backgrounds"), _open("sprites"))
+    d = os.path.join(store.DATA, "exports")
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, sid + ".png")
+    frame.save(path, "PNG")
+    return send_file(path, mimetype="image/png", download_name=sid + ".png", as_attachment=request.args.get("download") == "1")
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=PORT, threaded=True)
