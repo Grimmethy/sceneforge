@@ -119,6 +119,36 @@ def _curled_ground():
         eyes=((-0.015, -0.025), (-0.015, 0.015)), ears=((0.035, -0.04), (0.035, 0.035)))
 
 
+def _lounge_sit():
+    """Lounging on a heap of sacks: seated low, torso leaning back to the viewer's right, one hand behind the head, one forearm
+    resting on a raised knee, legs out to the viewer's left. Wide for its height."""
+    return _figure(0.45, {
+        "nose": (0.14, 0.39), "neck": (0.13, 0.46), "r_sho": (0.07, 0.485), "l_sho": (0.20, 0.47),
+        "l_elb": (0.27, 0.38), "l_wri": (0.17, 0.33), "r_elb": (0.01, 0.58), "r_wri": (-0.10, 0.60),
+        "r_hip": (0.02, 0.64), "l_hip": (0.10, 0.63), "r_knee": (-0.14, 0.56), "r_ank": (-0.20, 0.78),
+        "l_knee": (-0.10, 0.68), "l_ank": (-0.30, 0.80)})
+
+
+def _leap():
+    """A pounce, mid-air: body stretched diagonally across the frame, head and both arms reaching out to the viewer's left, legs bent and
+    trailing behind to the right, no foot on the ground. Mirror it with the scene layer's flip."""
+    return _figure(0.52, {
+        "nose": (-0.16, 0.355), "neck": (-0.09, 0.37), "r_sho": (-0.13, 0.41), "l_sho": (-0.05, 0.33),
+        "r_elb": (-0.24, 0.43), "r_wri": (-0.33, 0.40), "l_elb": (-0.17, 0.30), "l_wri": (-0.27, 0.27),
+        "r_hip": (0.03, 0.53), "l_hip": (0.10, 0.46), "r_knee": (0.17, 0.60), "r_ank": (0.26, 0.52),
+        "l_knee": (0.21, 0.47), "l_ank": (0.30, 0.40)})
+
+
+def _get_up():
+    """Climbing back to their feet: one foot planted forward (viewer's left), the other knee still on the floor, one hand pressed on the
+    floor, the other pushing off the forward knee, torso hunched forward over the legs."""
+    return _figure(0.5, {
+        "nose": (-0.10, 0.40), "neck": (-0.07, 0.46), "r_sho": (-0.15, 0.48), "l_sho": (0.01, 0.47),
+        "r_elb": (-0.21, 0.67), "r_wri": (-0.22, 0.86), "l_elb": (-0.03, 0.59), "l_wri": (-0.07, 0.69),
+        "r_hip": (0.04, 0.62), "l_hip": (0.11, 0.63), "r_knee": (-0.08, 0.70), "r_ank": (-0.14, 0.88),
+        "l_knee": (0.13, 0.86), "l_ank": (0.29, 0.89)})
+
+
 POSES = {
     # One person, front-facing, centred: pins a lone sprite to a single body (no companions).
     "stand": [_standing(0.5)],
@@ -130,6 +160,10 @@ POSES = {
     "kick": [_kick()],
     "fist_raised": [_fist_raised()],
     "curled_ground": [_curled_ground()],
+    # granary sequence: lounging on sacks, a mid-air pounce, climbing back to the feet
+    "lounge_sit": [_lounge_sit()],
+    "leap": [_leap()],
+    "get_up": [_get_up()],
 }
 
 

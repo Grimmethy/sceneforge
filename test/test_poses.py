@@ -100,6 +100,71 @@ class NewPosesTest(unittest.TestCase):
         self.assertLess(p["nose"][0], (p["r_hip"][0] + p["l_hip"][0]) / 2)           # head at the left, hips to the right
 
 
+GRANARY = ("lounge_sit", "leap", "get_up")
+
+
+def span_px(p):
+    xs = [v[0] for v in p.values()]
+    ys = [v[1] for v in p.values()]
+    return max(xs) - min(xs), max(ys) - min(ys)
+
+
+class GranaryPosesTest(unittest.TestCase):
+    """lounge_sit, leap and get_up: the granary sequence's lounging pigs, the pigs that pounce, and the pig climbing back to his feet."""
+
+    def test_each_is_one_person_with_54_values_in_range_inside_the_margin_and_listed(self):
+        for n in GRANARY:
+            self.assertIn(n, poses.names())
+            k = poses.people(n)[0]["pose_keypoints_2d"]
+            self.assertEqual((len(poses.people(n)), len(k)), (1, 54), n)
+            self.assertTrue(all(0.0 <= v <= 1.0 for v in k), n)
+            for j, (x, y) in pts(n).items():
+                self.assertTrue(0.02 * poses.SPRITE_W < x < 0.98 * poses.SPRITE_W, "%s %s x=%d" % (n, j, x))
+                self.assertTrue(0.02 * poses.SPRITE_H < y < 0.98 * poses.SPRITE_H, "%s %s y=%d" % (n, j, y))
+
+    def test_shoulders_are_a_realistic_width_in_pixels(self):
+        for n in GRANARY:
+            p = pts(n)
+            span = ((p["l_sho"][0] - p["r_sho"][0]) ** 2 + (p["l_sho"][1] - p["r_sho"][1]) ** 2) ** 0.5
+            hip = ((p["l_hip"][0] + p["r_hip"][0]) / 2, (p["l_hip"][1] + p["r_hip"][1]) / 2)
+            torso = ((p["neck"][0] - hip[0]) ** 2 + (p["neck"][1] - hip[1]) ** 2) ** 0.5
+            self.assertTrue(0.5 < span / torso < 0.95, "%s shoulder/torso %.2f" % (n, span / torso))
+
+    def test_lounge_sit_is_seated_leaning_back_with_a_hand_behind_the_head(self):
+        p = pts("lounge_sit")
+        hip_y = (p["l_hip"][1] + p["r_hip"][1]) / 2
+        hip_x = (p["l_hip"][0] + p["r_hip"][0]) / 2
+        self.assertGreater(hip_y, 0.55 * poses.SPRITE_H)                                  # seated: the hips are low
+        self.assertLess(max(p["r_ank"][1], p["l_ank"][1]), 0.85 * poses.SPRITE_H)         # not standing: the feet are not at the floor line
+        self.assertGreater(abs(p["neck"][0] - hip_x), 0.04 * poses.SPRITE_H)              # leaning back, not upright
+        up = min(p["l_wri"][1], p["r_wri"][1])
+        self.assertLess(up, p["nose"][1] + 0.04 * poses.SPRITE_H)                         # one hand up behind the head
+        w, h = span_px(p)
+        self.assertGreater(w / h, 0.9)                                                    # a lounger is wide for its height
+
+    def test_leap_is_a_horizontal_pounce_arms_forward_legs_trailing_off_the_ground(self):
+        p = pts("leap")
+        w, h = span_px(p)
+        self.assertGreater(w / h, 1.4)                                                    # a body stretched across the frame
+        hip_x = (p["l_hip"][0] + p["r_hip"][0]) / 2
+        for wri in ("l_wri", "r_wri"):
+            self.assertLess(p[wri][0], p["nose"][0] - 0.05 * poses.SPRITE_H)             # both hands reach out ahead of the head
+        for ank in ("l_ank", "r_ank"):
+            self.assertGreater(p[ank][0], hip_x + 0.12 * poses.SPRITE_H)                 # the legs trail behind
+            self.assertLess(p[ank][1], 0.7 * poses.SPRITE_H)                              # and no foot is on the ground
+        self.assertGreater(p["nose"][1], p["neck"][1] - 0.03 * poses.SPRITE_H)            # head forward and down, not thrown back
+
+    def test_get_up_one_hand_on_the_floor_one_knee_down_leaning_forward(self):
+        p = pts("get_up")
+        floor = 0.8 * poses.SPRITE_H
+        self.assertGreater(max(p["l_wri"][1], p["r_wri"][1]), floor)                     # a hand pressed on the floor
+        self.assertGreater(max(p["l_knee"][1], p["r_knee"][1]), floor)                   # one knee on the ground
+        self.assertLess(min(p["l_knee"][1], p["r_knee"][1]), 0.78 * poses.SPRITE_H)      # the other knee up: a foot is planted
+        hip_x = (p["l_hip"][0] + p["r_hip"][0]) / 2
+        self.assertGreater(abs(p["neck"][0] - hip_x), 0.08 * poses.SPRITE_H)             # hunched forward over the legs
+        self.assertTrue(0.3 * poses.SPRITE_H < p["nose"][1] < 0.55 * poses.SPRITE_H)    # head lower than a standing figure's
+
+
 class ExistingPosesUnchangedTest(unittest.TestCase):
     def test_stand_cower_arm_up_are_byte_for_byte_what_they_were(self):
         self.assertEqual(golden("stand"), "1db4bb527d4bbd79")
@@ -114,7 +179,7 @@ class OptionsFallbackTest(unittest.TestCase):
             r = c.get("/api/options")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.get_json()["poses"], poses.names() + ["none"])
-        for n in NEW:
+        for n in NEW + GRANARY:
             self.assertIn(n, r.get_json()["poses"])
 
 
