@@ -56,12 +56,80 @@ def _cowering(cx):
     return p
 
 
+# --- action poses for crowd sprites ----------------------------------------------------------------------------------
+# Sprites are generated on a PORTRAIT canvas (gen.sprite_spec: 896x1152), and pose coordinates are fractions of the canvas, so a pose
+# drawn in landscape fractions (StoryForge's 1344x768) comes out far too narrow and tall (stand: shoulder span 9% of the figure's height
+# instead of ~23%). The action poses below are therefore authored in HEIGHT UNITS (1.0 = canvas height, so x and y are the same length)
+# and x is converted to a canvas fraction with _ASPECT. A real standing figure is ~0.73 high nose-to-ankle with a shoulder span ~0.17.
+# The three older poses above are left exactly as they were (a golden test pins them).
+SPRITE_W, SPRITE_H = 896, 1152
+_ASPECT = SPRITE_H / SPRITE_W
+
+_EYES = ((-0.016, -0.012), (0.016, -0.012))     # r_eye, l_eye relative to the nose, in height units (a head seen from the front)
+_EARS = ((-0.038, 0.0), (0.038, 0.0))
+
+
+def _figure(cx, j, eyes=_EYES, ears=_EARS):
+    """18-joint dict from 14 body joints given as (dx, y): dx in height units from cx, y a canvas fraction. Face joints come from the nose."""
+    out = {k: (cx + dx * _ASPECT, y) for k, (dx, y) in j.items()}
+    nx, ny = j["nose"]
+    for name, (ex, ey) in zip(("r_eye", "l_eye", "r_ear", "l_ear"), eyes + ears):
+        out[name] = (cx + (nx + ex) * _ASPECT, ny + ey)
+    return out
+
+
+def _club_swing():
+    """Attacker mid-swing: one arm raised high holding a club overhead, the other arm flung back, torso leaning forward (toward the
+    viewer's left), front foot forward. Mirror it with the scene layer's flip."""
+    return _figure(0.5, {
+        "nose": (-0.07, 0.18), "neck": (-0.05, 0.245), "r_sho": (-0.13, 0.265), "l_sho": (0.03, 0.255),
+        "l_elb": (0.10, 0.15), "l_wri": (0.07, 0.03), "r_elb": (-0.22, 0.39), "r_wri": (-0.19, 0.51),
+        "r_hip": (-0.02, 0.50), "l_hip": (0.08, 0.49), "r_knee": (-0.10, 0.68), "r_ank": (-0.16, 0.89),
+        "l_knee": (0.12, 0.69), "l_ank": (0.20, 0.89)})
+
+
+def _kick():
+    """Attacker kicking something on the ground: one leg raised and extended forward (ankle clearly above the standing knee), arms out
+    for balance. Centred right of the canvas middle because the kicking leg reaches far to the viewer's left."""
+    return _figure(0.58, {
+        "nose": (0.02, 0.17), "neck": (0.015, 0.245), "r_sho": (-0.07, 0.26), "l_sho": (0.10, 0.25),
+        "r_elb": (-0.17, 0.30), "r_wri": (-0.24, 0.25), "l_elb": (0.20, 0.30), "l_wri": (0.26, 0.24),
+        "r_hip": (-0.04, 0.50), "l_hip": (0.06, 0.50), "r_knee": (-0.18, 0.57), "r_ank": (-0.40, 0.58),
+        "l_knee": (0.08, 0.69), "l_ank": (0.08, 0.89)})
+
+
+def _fist_raised():
+    """Jeering or shouting stance: one fist raised above the head, the other arm down, feet apart."""
+    return _figure(0.5, {
+        "nose": (0.0, 0.16), "neck": (0.0, 0.225), "r_sho": (-0.085, 0.245), "l_sho": (0.085, 0.245),
+        "l_elb": (0.17, 0.17), "l_wri": (0.15, 0.06), "r_elb": (-0.115, 0.39), "r_wri": (-0.10, 0.52),
+        "r_hip": (-0.05, 0.50), "l_hip": (0.05, 0.50), "r_knee": (-0.07, 0.69), "r_ank": (-0.09, 0.89),
+        "l_knee": (0.09, 0.69), "l_ank": (0.11, 0.89)})
+
+
+def _curled_ground():
+    """The victim: down on the ground on their side in the lower part of the canvas, head at the left, knees drawn up, both arms over the
+    head. Wide, not tall. Both shoulders and both hips are listed one above the other so the pose reads as a body on its side, and the
+    face joints are stacked (the head is turned sideways)."""
+    return _figure(0.5, {
+        "nose": (-0.27, 0.71), "neck": (-0.21, 0.74), "r_sho": (-0.19, 0.69), "l_sho": (-0.18, 0.785),
+        "r_elb": (-0.28, 0.65), "r_wri": (-0.32, 0.70), "l_elb": (-0.26, 0.80), "l_wri": (-0.31, 0.75),
+        "r_hip": (0.00, 0.72), "l_hip": (0.01, 0.80), "r_knee": (-0.13, 0.66), "r_ank": (0.01, 0.71),
+        "l_knee": (-0.12, 0.77), "l_ank": (0.02, 0.82)},
+        eyes=((-0.015, -0.025), (-0.015, 0.015)), ears=((0.035, -0.04), (0.035, 0.035)))
+
+
 POSES = {
     # One person, front-facing, centred: pins a lone sprite to a single body (no companions).
     "stand": [_standing(0.5)],
     "cower": [_cowering(0.5)],
     # standing with one arm raised high (a whip, a torch)
     "arm_up": [_standing(0.5, l_elb=(0.61, 0.20), l_wri=(0.65, 0.08))],
+    # action poses (portrait-authored, see above): attackers and the victim of a crowd scene
+    "club_swing": [_club_swing()],
+    "kick": [_kick()],
+    "fist_raised": [_fist_raised()],
+    "curled_ground": [_curled_ground()],
 }
 
 
