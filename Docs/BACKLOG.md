@@ -11,6 +11,7 @@
 - [ ] Mask-brush "generate this part" inpainting for a sprite
 
 ## Done
+- [x] Granary poses for crowd sprites: `lounge_sit` (reclining on sacks), `leap` (a mid-air pounce), `get_up` (rising from the floor), authored in height units for the portrait sprite canvas and checked in pixel space
 - [x] `no_props` on sprite generation (checkbox in the sprite form, also inherited by crowd sets): the character's CharacterForge keywords are fetched and their prop tags (`holding ...`, `carrying ...`, `ledger at belt`) dropped before PromptForge sees them, because a weighted prop in the character beats any negative prompt (every Overseer_pig held a whip, every Peasant_A_goat stood on a stone block)
 - [x] Surround arrangement: `POST /api/scenes/<id>/arrange` (mode surround: radius, depth, arc, depth_scale, facing) fans the other layers on an ellipse around the focal one (`server/core/arrange.py`), and a 'Surround others around this one' group in the Selected panel
 - [x] Layer tilt: a per-layer `rot` in degrees (clockwise positive, -180..180, about the feet) in the saved scene, the server export and the editor (Tilt slider, Reset tilt, `,` and `.` keys, Shift = 5 degrees); web/tilt.js holds the shared geometry
