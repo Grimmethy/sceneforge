@@ -17,7 +17,7 @@ async function api(path, body, method) {
 const say = t => { $('status').textContent = t || ''; };
 const fail = e => { say(''); alert(e.message || e); };
 
-const S = {opts: null, backgrounds: [], sprites: [], scene: null, sel: null, dirty: false, imgs: {}, boxes: {}};
+const S = {arr: {radius: 20, depth: 40, facing: 'none'}, opts: null, backgrounds: [], sprites: [], scene: null, sel: null, dirty: false, imgs: {}, boxes: {}};
 
 // ---- tabs ---------------------------------------------------------------------------------
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
@@ -179,7 +179,12 @@ function renderLayers() {
     <label>Opacity <input type="range" id="pO" min="10" max="100" value="${Math.round(l.opacity * 100)}"></label>
     <label>Tilt <input type="range" id="pR" min="-45" max="45" step="1" value="${Math.round(l.rot || 0)}"> <span id="pRv">${Math.round(l.rot || 0)}°</span> <button class="small" id="pR0">Reset tilt</button></label>
     <label>Shadow <input type="checkbox" id="pS" ${l.shadow ? 'checked' : ''}></label>
-    <div class="bar"><button class="small" id="pF">Flip</button><button class="small" id="pD">Duplicate</button><button class="small" id="pUp">Forward ]</button><button class="small" id="pDn">Back [</button><button class="small" id="pX">Remove</button></div>`;
+    <div class="bar"><button class="small" id="pF">Flip</button><button class="small" id="pD">Duplicate</button><button class="small" id="pUp">Forward ]</button><button class="small" id="pDn">Back [</button><button class="small" id="pX">Remove</button></div>
+    <h3>Surround others around this one</h3>
+    <label>Radius <input type="range" id="aR" min="3" max="60" value="${S.arr.radius}"> <span id="aRv">${S.arr.radius}%</span></label>
+    <label>Depth <input type="range" id="aD" min="10" max="100" value="${S.arr.depth}"> <span id="aDv">${S.arr.depth}%</span></label>
+    <label>Facing <select id="aF"><option value="none">Do not change</option><option value="right">Sprites face right</option><option value="left">Sprites face left</option></select></label>
+    <div class="bar"><button class="small" id="aGo">Surround</button></div>`;
   if (!l) return;
   const set = (k, f) => e => { l[k] = f(e.target); touch(); draw(); };
   $('pH').oninput = set('h', t => t.value / 100); $('pT').oninput = set('tint', t => t.value / 100);
@@ -190,6 +195,21 @@ function renderLayers() {
   $('pD').onclick = () => { const c = {...l, id: newLayerId(), x: Math.min(.95, l.x + .06)}; sc.layers.push(c); S.sel = c.id; touch(); renderLayers(); draw(); };
   $('pUp').onclick = () => move(1); $('pDn').onclick = () => move(-1);
   $('pX').onclick = removeSel;
+  $('aR').oninput = e => { S.arr.radius = +e.target.value; $('aRv').textContent = S.arr.radius + '%'; };
+  $('aD').oninput = e => { S.arr.depth = +e.target.value; $('aDv').textContent = S.arr.depth + '%'; };
+  $('aF').value = S.arr.facing; $('aF').onchange = e => { S.arr.facing = e.target.value; };
+  $('aGo').onclick = surroundOthers;
+}
+async function surroundOthers() {   // fan the other layers around the selected one on the server, then show the result
+  if (!S.scene || !S.sel) return;
+  if (S.scene.layers.length < 2) { say('Add at least one more sprite to arrange around this one.'); return; }
+  say('arranging…');
+  try {
+    S.scene.name = $('sceneName').value || 'Untitled scene';
+    await api('/api/scenes/' + S.scene.id, S.scene, 'PUT');
+    S.scene = await api(`/api/scenes/${S.scene.id}/arrange`, {mode: 'surround', focal: S.sel, radius: S.arr.radius / 100, depth: S.arr.depth / 100, facing: S.arr.facing});
+    S.dirty = false; $('sceneInfo').textContent = 'saved'; renderLayers(); draw(); say('arranged around the selected sprite');
+  } catch (e) { say('Could not arrange: ' + (e.message || e)); }
 }
 const newLayerId = () => 'L' + Math.random().toString(36).slice(2, 7);
 function addLayer(spriteId) {
