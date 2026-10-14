@@ -4,4 +4,6 @@ data/
 .models
 node_modules/
 
-# Agent Manager pipeline runtime data: written into the active project's repo, not source.\ngraphify-out/\ntask-logs/
+# Agent Manager pipeline runtime data: written into the active project's repo, not source.
+graphify-out/
+task-logs/
