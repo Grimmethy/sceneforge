@@ -35,6 +35,7 @@
     <label>Style<select id="spStyle"></select></label>
     <label>Seed (blank = random)<input type="number" id="spSeed"></label>
     <label>How many<input type="number" id="spBatch" value="1" min="1" max="8"></label>
+    <label class="wide" style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="spNoProps"> Leave out what the character holds (a whip, a stone block...) so the action decides what is in their hands</label>
     <label class="wide">What are they doing?<input type="text" id="spAction" placeholder="e.g. crouched, arms raised to shield the head"></label>
     <label class="wide"><span>Crowd set (optional): one sprite per line as <code>pose | action | expression</code>, up to 8. Replaces "How many"; blank fields use the form above.</span>
       <textarea id="spCrowd" rows="4" placeholder="club_swing | swinging a heavy wooden club | angry&#10;kick | kicking something on the ground | angry&#10;fist_raised | jeering, fist in the air | smug"></textarea></label>
