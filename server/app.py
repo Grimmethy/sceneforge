@@ -6,6 +6,7 @@ and is embedded as an <iframe> in the agent-manager dashboard (Forges group).
 """
 
 import io
+import math
 import os
 import re
 import sys
@@ -14,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from flask import Flask, jsonify, request, send_file, send_from_directory  # noqa: E402
 
-from core import cut, gen, poses, store  # noqa: E402
+from core import arrange, cut, gen, poses, store  # noqa: E402
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(_HERE)
@@ -43,6 +44,7 @@ INFO = {
         {"method": "GET", "path": "/api/jobs/<id>", "desc": "generation job progress"},
         {"method": "GET|POST", "path": "/api/scenes", "desc": "list / save scenes"},
         {"method": "POST", "path": "/api/scenes/<id>/export", "desc": "composite on the server -> PNG"},
+        {"method": "POST", "path": "/api/scenes/<id>/arrange", "desc": "{mode:'surround', focal, radius, depth, arc_start, arc_end, depth_scale, facing}: fan the other layers around one"},
     ],
 }
 
@@ -261,6 +263,39 @@ def _open(kind):
         p = store.asset_path(kind, aid)
         return cut.load(open(p, "rb").read()) if os.path.isfile(p) else None
     return f
+
+
+# (name, default, low, high) for the numbers /arrange accepts; out-of-range values are clamped, not errors
+ARRANGE_NUMBERS = (("radius", 0.2, 0.03, 0.6), ("depth", 0.4, 0.1, 1.0), ("arc_start", 180.0, -720.0, 720.0),
+                   ("arc_end", 180.0, -720.0, 720.0), ("depth_scale", 0.25, 0.0, 0.6))
+
+
+def _number(b, name, default, lo, hi):
+    v = b.get(name, default)
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        raise store.StoreError("%s must be a number" % name)
+    return max(lo, min(hi, float(v)))
+
+
+@app.route("/api/scenes/<sid>/arrange", methods=["POST"])
+def scene_arrange(sid):
+    s = store.get_scene(sid)
+    if not s:
+        return jsonify({"error": "not found"}), 404
+    b = request.get_json(silent=True) or {}
+    if b.get("mode") != "surround":
+        raise store.StoreError("unknown mode %r (only 'surround')" % (b.get("mode"),))
+    s = store.clean_scene(s)
+    if len(s["layers"]) < 2:
+        raise store.StoreError("arranging needs at least 2 layers")
+    focal = b.get("focal")
+    if not isinstance(focal, str) or focal not in [ly["id"] for ly in s["layers"]]:
+        raise store.StoreError("focal must be the id of a layer in this scene")
+    nums = {name: _number(b, name, d, lo, hi) for name, d, lo, hi in ARRANGE_NUMBERS}
+    facing = b.get("facing", "none")
+    if facing not in ("none", "right", "left"):
+        raise store.StoreError("facing must be none, right or left")
+    return jsonify(store.save_scene(arrange.surround(s, focal, facing=facing, **nums)))
 
 
 @app.route("/api/scenes/<sid>/export", methods=["POST", "GET"])
