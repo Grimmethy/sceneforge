@@ -126,6 +126,7 @@ function layerRect(ly) {   // placement in canvas px: left, top, width, height
   const H = S.scene.height * ly.h, W = e.box.w * H / e.box.h;
   return {l: ly.x * S.scene.width - W / 2, t: ly.y * S.scene.height - H, w: W, h: H, e};
 }
+const feet = ly => ({x: ly.x * S.scene.width, y: ly.y * S.scene.height});   // the anchor a tilt turns about
 function bgAverage(sc) {
   const b = sc.background && getImg('backgrounds', sc.background.id);
   if (!b || !b.ready) return [214, 208, 196];
@@ -155,11 +156,15 @@ function draw() {
     x.save(); if (ly.flip) { x.translate(o.width, 0); x.scale(-1, 1); }
     x.drawImage(r.e.img, r.e.box.x, r.e.box.y, r.e.box.w, r.e.box.h, 0, 0, o.width, o.height); x.restore();
     if (ly.tint) { x.globalCompositeOperation = 'source-atop'; x.globalAlpha = ly.tint; x.fillStyle = `rgb(${avg})`; x.fillRect(0, 0, o.width, o.height); }
-    ctx.globalAlpha = ly.opacity; ctx.drawImage(o, r.l, r.t); ctx.globalAlpha = 1;
+    const pv = feet(ly);   // a tilted layer turns about its feet, after the flip (as on the server)
+    ctx.save(); ctx.translate(pv.x, pv.y); ctx.rotate((ly.rot || 0) * Math.PI / 180);
+    ctx.globalAlpha = ly.opacity; ctx.drawImage(o, r.l - pv.x, r.t - pv.y); ctx.restore();
   }
   const sel = sc.layers.find(l => l.id === S.sel), r = sel && layerRect(sel);
   if (r) {
-    ctx.strokeStyle = '#6ea8fe'; ctx.lineWidth = 2; ctx.setLineDash([8, 6]); ctx.strokeRect(r.l, r.t, r.w, r.h); ctx.setLineDash([]);
+    ctx.strokeStyle = '#6ea8fe'; ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
+    const cs = SFTilt.rotatedCorners(r, feet(sel), sel.rot || 0);
+    ctx.beginPath(); cs.forEach((c, i) => i ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y)); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = '#6ea8fe'; ctx.beginPath(); ctx.arc(sel.x * sc.width, sel.y * sc.height, 6, 0, 7); ctx.fill();
   }
 }
@@ -172,12 +177,15 @@ function renderLayers() {
     <label>Size <input type="range" id="pH" min="5" max="150" value="${Math.round(l.h * 100)}"></label>
     <label>Colour match <input type="range" id="pT" min="0" max="60" value="${Math.round(l.tint * 100)}"></label>
     <label>Opacity <input type="range" id="pO" min="10" max="100" value="${Math.round(l.opacity * 100)}"></label>
+    <label>Tilt <input type="range" id="pR" min="-45" max="45" step="1" value="${Math.round(l.rot || 0)}"> <span id="pRv">${Math.round(l.rot || 0)}°</span> <button class="small" id="pR0">Reset tilt</button></label>
     <label>Shadow <input type="checkbox" id="pS" ${l.shadow ? 'checked' : ''}></label>
     <div class="bar"><button class="small" id="pF">Flip</button><button class="small" id="pD">Duplicate</button><button class="small" id="pUp">Forward ]</button><button class="small" id="pDn">Back [</button><button class="small" id="pX">Remove</button></div>`;
   if (!l) return;
   const set = (k, f) => e => { l[k] = f(e.target); touch(); draw(); };
   $('pH').oninput = set('h', t => t.value / 100); $('pT').oninput = set('tint', t => t.value / 100);
   $('pO').oninput = set('opacity', t => t.value / 100); $('pS').onchange = set('shadow', t => t.checked);
+  $('pR').oninput = e => { l.rot = SFTilt.clampTilt(e.target.value); $('pRv').textContent = Math.round(l.rot) + '°'; touch(); draw(); };
+  $('pR0').onclick = () => { l.rot = 0; touch(); renderLayers(); draw(); };
   $('pF').onclick = () => { l.flip = !l.flip; touch(); draw(); };
   $('pD').onclick = () => { const c = {...l, id: newLayerId(), x: Math.min(.95, l.x + .06)}; sc.layers.push(c); S.sel = c.id; touch(); renderLayers(); draw(); };
   $('pUp').onclick = () => move(1); $('pDn').onclick = () => move(-1);
@@ -187,7 +195,7 @@ const newLayerId = () => 'L' + Math.random().toString(36).slice(2, 7);
 function addLayer(spriteId) {
   if (!S.scene) return;
   const n = S.scene.layers.length;
-  const ly = {id: newLayerId(), sprite: spriteId, x: Math.min(.9, .3 + .2 * n), y: .95, h: .7, flip: false, shadow: true, tint: .14, opacity: 1};
+  const ly = {id: newLayerId(), sprite: spriteId, x: Math.min(.9, .3 + .2 * n), y: .95, h: .7, flip: false, shadow: true, tint: .14, opacity: 1, rot: 0};
   S.scene.layers.push(ly); S.sel = ly.id; touch(); renderLayers(); draw();
 }
 function move(d) {
@@ -199,9 +207,11 @@ function pt(e) { const b = stage.getBoundingClientRect(); return {x: (e.clientX 
 function hit(p) {   // topmost layer whose visible pixel is under p
   const L = S.scene.layers;
   for (let i = L.length - 1; i >= 0; i--) {
-    const r = layerRect(L[i]); if (!r || p.x < r.l || p.x > r.l + r.w || p.y < r.t || p.y > r.t + r.h) continue;
-    let u = (p.x - r.l) / r.w; if (L[i].flip) u = 1 - u;
-    const sx = Math.floor(r.e.box.x + u * r.e.box.w), sy = Math.floor(r.e.box.y + (p.y - r.t) / r.h * r.e.box.h);
+    const r = layerRect(L[i]); if (!r) continue;
+    const q = SFTilt.toLayerSpace(p, feet(L[i]), L[i].rot || 0);   // the click in the layer's own, untilted space
+    if (q.x < r.l || q.x > r.l + r.w || q.y < r.t || q.y > r.t + r.h) continue;
+    let u = (q.x - r.l) / r.w; if (L[i].flip) u = 1 - u;
+    const sx = Math.floor(r.e.box.x + u * r.e.box.w), sy = Math.floor(r.e.box.y + (q.y - r.t) / r.h * r.e.box.h);
     if (r.e.box.data[(sy * r.e.box.W + sx) * 4 + 3] > 24) return L[i];
   }
   return null;
@@ -228,7 +238,10 @@ document.addEventListener('keydown', e => {
   if (k === 'Delete' || k === 'Backspace') removeSel();
   else if (k === 'ArrowLeft') l.x -= st; else if (k === 'ArrowRight') l.x += st;
   else if (k === 'ArrowUp') l.y -= st; else if (k === 'ArrowDown') l.y += st;
-  else if (k === ']') return move(1); else if (k === '[') return move(-1); else return;
+  else if (k === ']') return move(1); else if (k === '[') return move(-1);
+  else if (k === ',' || k === '<' || k === '.' || k === '>') {   // tilt: . leans clockwise, , anticlockwise; Shift = 5 degrees
+    l.rot = SFTilt.nudgeTilt(l.rot, (k === '.' || k === '>' ? 1 : -1) * (e.shiftKey ? 5 : 1)); e.preventDefault(); touch(); renderLayers(); return draw();
+  } else return;
   e.preventDefault(); touch(); draw();
 });
 

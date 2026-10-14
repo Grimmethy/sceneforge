@@ -8,6 +8,7 @@
 """
 
 import json
+import math
 import os
 import re
 import threading
@@ -118,6 +119,14 @@ def blank_scene(name="Untitled scene"):
     return {"id": new_id(name), "name": name, "width": 1344, "height": 768, "background": None, "layers": []}
 
 
+def _tilt(v):
+    """A layer's tilt in degrees (clockwise positive, about the feet), clamped to -180..180. Raises ValueError when not a finite number."""
+    v = float(v)
+    if not math.isfinite(v):
+        raise ValueError("tilt must be finite")
+    return max(-180.0, min(180.0, v))
+
+
 def clean_scene(s):
     """Validate and normalise a scene dict; returns the cleaned copy. Raises StoreError."""
     if not isinstance(s, dict):
@@ -137,7 +146,8 @@ def clean_scene(s):
                            "x": float(ly.get("x", 0.5)), "y": float(ly.get("y", 0.95)),
                            "h": max(0.02, min(3.0, float(ly.get("h", 0.7)))), "flip": bool(ly.get("flip")),
                            "shadow": bool(ly.get("shadow", True)), "tint": max(0.0, min(1.0, float(ly.get("tint", 0.14)))),
-                           "opacity": max(0.0, min(1.0, float(ly.get("opacity", 1.0))))})
+                           "opacity": max(0.0, min(1.0, float(ly.get("opacity", 1.0)))),
+                           "rot": _tilt(ly.get("rot", 0.0))})
         except (KeyError, TypeError, ValueError, AttributeError):
             raise StoreError("layer %d is malformed" % i)
     out["layers"] = layers

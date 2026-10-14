@@ -6,6 +6,7 @@ toward the backdrop's average (`tint`).
 """
 
 import io
+import math
 import os
 
 from PIL import Image, ImageDraw, ImageFilter
@@ -121,8 +122,17 @@ def composite(scene, load_bg, load_sprite):
         if ly["opacity"] < 1:
             spr.putalpha(spr.split()[3].point(lambda a, o=ly["opacity"]: int(a * o)))
         x, y = int(ly["x"] * W - spr.width / 2), int(ly["y"] * H - spr.height)
+        shadow_w = spr.width * 0.8   # taken before any tilt: the feet do not move, so neither does the shadow
+        rot = ly.get("rot", 0.0)
+        if rot:
+            # rot is clockwise-positive, PIL rotates counter-clockwise. The pivot is the sprite's bottom centre, h/2 below its centre,
+            # which lands at (-(h/2) sin t, +(h/2) cos t) from the centre of the expanded image.
+            t, h = math.radians(rot), spr.height
+            spr = spr.rotate(-rot, expand=True, resample=Image.BICUBIC)
+            x = round(ly["x"] * W - spr.width / 2 + h / 2 * math.sin(t))
+            y = round(ly["y"] * H - spr.height / 2 - h / 2 * math.cos(t))
         if ly["shadow"]:
             frame.paste(Image.new("RGB", (W, H), (30, 24, 20)), (0, 0),
-                        _shadow((W, H), int(ly["x"] * W), int(ly["y"] * H) - 2, spr.width * 0.8))
+                        _shadow((W, H), int(ly["x"] * W), int(ly["y"] * H) - 2, shadow_w))
         frame.paste(spr, (x, y), spr)
     return frame
