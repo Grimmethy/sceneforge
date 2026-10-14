@@ -36,6 +36,8 @@
     <label>Seed (blank = random)<input type="number" id="spSeed"></label>
     <label>How many<input type="number" id="spBatch" value="1" min="1" max="8"></label>
     <label class="wide">What are they doing?<input type="text" id="spAction" placeholder="e.g. crouched, arms raised to shield the head"></label>
+    <label class="wide"><span>Crowd set (optional): one sprite per line as <code>pose | action | expression</code>, up to 8. Replaces "How many"; blank fields use the form above.</span>
+      <textarea id="spCrowd" rows="4" placeholder="club_swing | swinging a heavy wooden club | angry&#10;kick | kicking something on the ground | angry&#10;fist_raised | jeering, fist in the air | smug"></textarea></label>
     <div class="wide bar"><button class="primary" id="spGo">Generate sprite</button><span id="spStatus" class="muted"></span>
       <span class="grow"></span><label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="upCut" checked> cut out background</label>
       <input type="file" id="spFile" accept="image/*" multiple></div>
@@ -72,4 +74,4 @@
   <div class="checker" style="overflow:auto"><canvas id="edCanvas"></canvas></div>
   <div class="muted">Erase paints transparent; "Paint back" restores pixels from the original cut-out. Save writes the sprite.</div>
 </div></div>
-<script src="app.js"></script></body></html>
+<script src="crowd.js"></script><script src="app.js"></script></body></html>

@@ -4,5 +4,8 @@
   "private": true,
   "description": "Hand-built layered scenes: backgrounds and cut-out character sprites, composited by you. Standalone local app embedded as an Agent Manager dashboard tab; register.js is a documented no-op.",
   "license": "MIT",
-  "main": "register.js"
+  "main": "register.js",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
 }
