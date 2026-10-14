@@ -72,7 +72,7 @@ async function generate(kind, params, btn, out) {
 }
 $('spGo').onclick = () => {
   const params = {character: $('spChar').value, condition: $('spCond').value, expression: $('spExpr').value, pose: $('spPose').value,
-    style: $('spStyle').value, seed: $('spSeed').value, action: $('spAction').value, cutout: true, name: ''};
+    style: $('spStyle').value, seed: $('spSeed').value, action: $('spAction').value, cutout: true, name: '', no_props: $('spNoProps').checked};
   const crowd = SFCrowd.parseCrowd($('spCrowd').value);       // a crowd set: each line is one sprite, its blanks inherit the form above
   if (crowd.length) params.variants = crowd; else params.batch = +$('spBatch').value || 1;
   generate('sprites', params, $('spGo'), $('spStatus'));

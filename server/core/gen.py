@@ -4,6 +4,7 @@ PromptForge `/api/generate` jobs (one at a time), and the cut-out is a local CPU
 import hashlib
 import json
 import os
+import re
 import threading
 import time
 import urllib.request
@@ -51,6 +52,49 @@ def _outfit(name):
     return dict(zip(("gender", "genre", "subgenre", "key"), d)) if isinstance(d, list) and len(d) == 4 else {}
 
 
+# A tag that describes something the character HOLDS or CARRIES ("(holding a whip:1.1)", "carrying a stone block", "ledger at belt").
+# CharacterForge weights these up, so a negative prompt cannot beat them; `no_props` drops them. Heuristic: a tag that starts with a
+# carrying verb, or says "at belt" (a ledger hanging there; "rope belt" is clothing and stays).
+_PROP_TAG = re.compile(r"^\(*\s*(holding|carrying|wielding|gripping|clutching|hauling|dragging|lugging)\b|\bat (his |her |the )?belt\b", re.I)
+
+
+def split_tags(text):
+    """Split a comma-separated keyword string into tags, leaving commas inside parentheses alone: '(a, b:1.1), c' -> ['(a, b:1.1)', 'c']."""
+    out, depth, cur = [], 0, []
+    for ch in str(text or ""):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        if ch == "," and depth == 0:
+            out.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+    out.append("".join(cur).strip())
+    return [t for t in out if t]
+
+
+def strip_props(text):
+    """The keyword string without its prop tags (see _PROP_TAG)."""
+    return ", ".join(t for t in split_tags(text) if not _PROP_TAG.search(t))
+
+
+def _no_props_character(name, condition, expression):
+    """(a PromptForge `custom` character entry, extra negative text) for `name` with its props left out. Raises ValueError."""
+    try:
+        rec = json.loads(_req(CF_URL, "/api/characters/" + name, timeout=10))
+    except Exception as e:
+        raise ValueError("no_props needs CharacterForge for %s (%s: %s)" % (name, e.__class__.__name__, e))
+    if not isinstance(rec, dict) or not rec.get("keywords"):
+        raise ValueError("CharacterForge has no keywords for %s" % name)
+    want = str(condition or "").strip().lower()
+    cond = next((c for c in rec.get("conditions") or [] if str(c.get("id")) == want), {}) if want else {}
+    text = ", ".join(x for x in (strip_props(rec["keywords"]), strip_props(cond.get("keywords"))) if x)
+    negative = ", ".join(x for x in (str(rec.get("negative_add") or ""), str(cond.get("negative") or "")) if x)
+    return {"source": "custom", "name": name, "text": text, "expression": expression or "flat", "weight": 1, "outfit": _outfit(name), "colors": {}}, negative
+
+
 def generate(spec):
     """One PromptForge generation, synchronously: (png bytes, result). Raises RuntimeError."""
     j = json.loads(_req(PF_URL, "/api/generate", spec))
@@ -91,12 +135,17 @@ def sprite_spec(p):
         raise ValueError("pick a character")
     pose = p.get("pose") or "stand"
     action = str(p.get("action") or "").strip()
-    spec = {"characters": [{"source": "preset", "name": name, "condition": p.get("condition") or "",
-                            "expression": p.get("expression") or "flat", "weight": 1, "outfit": _outfit(name), "colors": {}}],
+    extra_negative = ""
+    if p.get("no_props"):   # the character without what it holds (whip, stone block...), as raw keywords, not a preset
+        character, extra_negative = _no_props_character(name, p.get("condition"), p.get("expression"))
+    else:
+        character = {"source": "preset", "name": name, "condition": p.get("condition") or "",
+                     "expression": p.get("expression") or "flat", "weight": 1, "outfit": _outfit(name), "colors": {}}
+    spec = {"characters": [character],
             "theme": "none", "style": p.get("style") or "watercolor",
             "setting": (action + ", " if action else "") + SPRITE_SETTING, "seed": _seed(p), "batch": 1,
             "cfg": float(p.get("cfg") or 4.5), "model": p.get("model") or DEFAULT_MODEL,
-            "negative": ", ".join(x for x in (DEFAULT_NEGATIVE, SPRITE_NEGATIVE, p.get("negative")) if x),
+            "negative": ", ".join(x for x in (DEFAULT_NEGATIVE, SPRITE_NEGATIVE, extra_negative, p.get("negative")) if x),
             "width": 896, "height": 1152}
     if pose != "none":
         try:
