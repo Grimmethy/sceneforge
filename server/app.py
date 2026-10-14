@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from flask import Flask, jsonify, request, send_file, send_from_directory  # noqa: E402
 
-from core import cut, gen, store  # noqa: E402
+from core import cut, gen, poses, store  # noqa: E402
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(_HERE)
@@ -113,7 +113,7 @@ def options():
         return jsonify(gen.pf_options())
     except Exception as e:
         return jsonify({"error": "PromptForge is not reachable (%s)" % (e,), "characters": [], "expressions": [], "styles": [],
-                        "checkpoints": [], "poses": ["stand", "cower", "arm_up", "none"]}), 200
+                        "checkpoints": [], "poses": poses.names() + ["none"]}), 200   # the real pose library, not a copy that goes stale
 
 
 # assets -----------------------------------------------------------------------------------------
