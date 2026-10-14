@@ -99,7 +99,11 @@ def sprite_spec(p):
             "negative": ", ".join(x for x in (DEFAULT_NEGATIVE, SPRITE_NEGATIVE, p.get("negative")) if x),
             "width": 896, "height": 1152}
     if pose != "none":
-        spec["skeleton"] = {"people": poses.people(pose)}
+        try:
+            people = poses.people(pose)
+        except KeyError:
+            raise ValueError("unknown pose %r (have: %s)" % (pose, ", ".join(poses.names() + ["none"])))   # was a KeyError: a 500 from the route
+        spec["skeleton"] = {"people": people}
         spec["cn_strength"] = float(p.get("cn_strength") or 0.9)
         spec["cn_end"] = float(p.get("cn_end") or 0.8)
     return spec
@@ -137,6 +141,102 @@ def start(kind, params, batch=1):
                 job["error"] = str(e) or e.__class__.__name__
                 break
         job["status"] = "error" if job["error"] else "done"
+
+    threading.Thread(target=go, daemon=True).start()
+    return jid
+
+
+# crowd sets -------------------------------------------------------------------------------------------------------------------
+# `batch` repeats ONE spec with fresh seeds, so a crowd made with it is one pose eight times. A crowd set gives every sprite its own
+# pose/action/expression/seed (two swinging, one kicking, one jeering) for ONE character so they read as one gang.
+# start() above is deliberately untouched; start_variants() is its own path with per-item results.
+MAX_VARIANTS = 8
+VARIANT_FIELDS = ("pose", "action", "expression", "condition", "seed", "name")
+
+
+def resolve_variants(params):
+    """[{params, name, pose, spec}] for a crowd set, every item validated NOW (raises ValueError naming the item) so a bad item fails
+    the request instead of the job. An item inherits everything from the top level except `seed` (it uses its own or a fresh random
+    one, so two items cannot share a seed by accident) and `name`."""
+    items = params.get("variants")
+    if not isinstance(items, list):
+        raise ValueError("variants must be a list of 1 to %d items" % MAX_VARIANTS)
+    if not 1 <= len(items) <= MAX_VARIANTS:
+        raise ValueError("a crowd set takes 1 to %d variants, got %d" % (MAX_VARIANTS, len(items)))
+    base = {k: v for k, v in params.items() if k not in ("variants", "batch", "seed", "name")}
+    out = []
+    for i, it in enumerate(items, 1):
+        if not isinstance(it, dict):
+            raise ValueError("variant %d must be an object like {pose, action, expression}" % i)
+        unknown = sorted(set(it) - set(VARIANT_FIELDS))
+        if unknown:
+            raise ValueError("variant %d: unknown field %s (allowed: %s)" % (i, ", ".join(unknown), ", ".join(VARIANT_FIELDS)))
+        p = dict(base)
+        p.update({k: v for k, v in it.items() if v is not None and v != ""})
+        try:
+            spec = sprite_spec(p)
+        except ValueError as e:
+            raise ValueError("variant %d: %s" % (i, e))
+        pose = p.get("pose") or "stand"
+        name = str(p.get("name") or "").strip() or "%s %s %d" % (p["character"], pose, i)
+        out.append({"params": p, "name": name, "pose": pose, "spec": spec})
+    return out
+
+
+def start_variants(params):
+    """Run a crowd set on a background thread, one item at a time. Returns the job id.
+
+    Job: the usual {id, kind, status, total, done, error, started} plus failed (count) and items [{index, name, pose, status, id, error}]
+    with status pending | ok | error | skipped. A PromptForge that is unreachable or fails the job (OSError, RuntimeError) is SYSTEMIC: that
+    item errors, the rest are skipped and the job ends 'error'. Anything specific to one item after the picture came back (an empty
+    cut-out) is recorded on that item and the set carries on. The job ends 'done' if at least one sprite was made, else 'error'."""
+    items = resolve_variants(params)
+    jid = uuid.uuid4().hex[:10]
+    job = {"id": jid, "kind": "sprites", "status": "running", "total": len(items), "done": [], "error": None, "failed": 0,
+           "started": int(time.time()),
+           "items": [{"index": n, "name": it["name"], "pose": it["pose"], "status": "pending", "id": None, "error": None}
+                     for n, it in enumerate(items, 1)]}
+    with _lock:
+        _jobs[jid] = job
+
+    def go():
+        stopped = False
+        for n, it in enumerate(items):
+            row = job["items"][n]
+            if stopped:
+                row["status"] = "skipped"
+                continue
+            try:
+                png, r = generate(it["spec"])
+            except (OSError, RuntimeError) as e:   # PromptForge/ComfyUI unreachable or refused the job: every later item would fail the same way
+                row["status"], row["error"] = "error", str(e) or e.__class__.__name__
+                job["failed"] += 1
+                job["error"] = row["error"]
+                stopped = True
+                continue
+            except Exception as e:
+                row["status"], row["error"] = "error", str(e) or e.__class__.__name__
+                job["failed"] += 1
+                continue
+            try:
+                p = it["params"]
+                img = cut.load(png)
+                meta = {"source": "generated", "params": {k: v for k, v in p.items() if k != "name"}, "seed": it["spec"]["seed"],
+                        "prompt": (r.get("prompt_used") or {}).get("positive", ""), "variant_set": jid, "variant_index": n + 1}
+                orig = cut.to_png(cut.cut_out(img)) if p.get("cutout", True) else cut.to_png(img.convert("RGBA"))
+                meta["raw_png"] = False
+                shown = orig
+                if p.get("cutout", True) and p.get("keep_main", True):
+                    shown = cut.to_png(cut.keep_main_figure(cut.load(orig)))   # may raise ('the cut-out is empty'): done BEFORE saving, so a failed item leaves no blank sprite behind
+                m = store.save_asset("sprites", shown, it["name"], meta, orig_bytes=orig)   # same end state as start(): the cleaned figure, the untouched cut-out kept as .orig
+                row["status"], row["id"] = "ok", m["id"]
+                job["done"].append(m["id"])
+            except Exception as e:                 # this item only: an empty cut-out, an undecodable picture...
+                row["status"], row["error"] = "error", str(e) or e.__class__.__name__
+                job["failed"] += 1
+        if not stopped and not job["done"]:
+            job["error"] = next((x["error"] for x in job["items"] if x["error"]), "every item failed")
+        job["status"] = "error" if (stopped or not job["done"]) else "done"
 
     threading.Thread(target=go, daemon=True).start()
     return jid

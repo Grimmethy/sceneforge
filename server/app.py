@@ -166,6 +166,15 @@ def asset_edit(kind, aid):
 def asset_generate(kind):
     _kind(kind)
     b = request.get_json(silent=True) or {}
+    if "variants" in b:    # a crowd set: one sprite per item, each with its own pose/action/expression/seed (sprites only)
+        if kind != "sprites":
+            return jsonify({"error": "variants are for sprites only"}), 400
+        if "batch" in b:
+            return jsonify({"error": "send either variants or batch, not both"}), 400
+        try:
+            return jsonify({"job_id": gen.start_variants(b)})
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
     try:
         jid = gen.start(kind, b, batch=max(1, min(8, int(b.get("batch") or 1))))
     except ValueError as e:

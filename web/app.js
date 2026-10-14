@@ -61,19 +61,22 @@ async function watchJob(jid, out) {
     const j = await api('/api/jobs/' + jid);
     out.textContent = j.status === 'running' ? `generating ${j.done.length + 1}/${j.total}…` : '';
     if (j.done.length) await loadAssets();
-    if (j.status !== 'running') { if (j.error) throw new Error(j.error + '\n(PromptForge and ComfyUI must be running.)'); return j; }
+    if (j.status !== 'running') { if (j.error) throw new Error((SFCrowd.failureSummary(j) || j.error) + '\n(PromptForge and ComfyUI must be running.)'); return j; }
     await sleep(3000);
   }
 }
 async function generate(kind, params, btn, out) {
   btn.disabled = true;
-  try { const {job_id} = await api(`/api/${kind}/generate`, params); await watchJob(job_id, out); }
+  try { const {job_id} = await api(`/api/${kind}/generate`, params); const j = await watchJob(job_id, out); const note = SFCrowd.failureSummary(j); if (note) say(note); }
   catch (e) { fail(e); } finally { btn.disabled = false; out.textContent = ''; }
 }
-$('spGo').onclick = () => generate('sprites', {
-  character: $('spChar').value, condition: $('spCond').value, expression: $('spExpr').value, pose: $('spPose').value,
-  style: $('spStyle').value, seed: $('spSeed').value, batch: +$('spBatch').value || 1, action: $('spAction').value,
-  cutout: true, name: ''}, $('spGo'), $('spStatus'));
+$('spGo').onclick = () => {
+  const params = {character: $('spChar').value, condition: $('spCond').value, expression: $('spExpr').value, pose: $('spPose').value,
+    style: $('spStyle').value, seed: $('spSeed').value, action: $('spAction').value, cutout: true, name: ''};
+  const crowd = SFCrowd.parseCrowd($('spCrowd').value);       // a crowd set: each line is one sprite, its blanks inherit the form above
+  if (crowd.length) params.variants = crowd; else params.batch = +$('spBatch').value || 1;
+  generate('sprites', params, $('spGo'), $('spStatus'));
+};
 $('bgGo').onclick = () => generate('backgrounds', {text: $('bgText').value, style: $('bgStyle').value, seed: $('bgSeed').value, batch: +$('bgBatch').value || 1}, $('bgGo'), $('bgStatus'));
 async function upload(kind, files, cutout) {
   say('uploading…');
