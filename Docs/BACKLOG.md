@@ -2,7 +2,7 @@
 
 ## Next
 - [ ] Re-author the older poses (stand, cower, arm_up) for the portrait 896x1152 sprite canvas: they were drawn for StoryForge's landscape 1344x768, so on a sprite their shoulder span is 9% of the figure's height (a real person is ~23%); test/test_poses.py measures this for the new poses
-- [ ] Crowd scene tools, remaining: a layer tilt, a surround arrangement, then StoryForge naming a scene per cast
+- [ ] Crowd scene tools, remaining: a surround arrangement, then StoryForge naming a scene per cast
 - [ ] StoryForge: let a shot name a SceneForge scene (and re-render it per day with the day's sprites)
 - [ ] Per-layer relight / colour-grade pass, optional img2img "harmonise" over the finished frame
 - [ ] Sprite library tags and search; link a sprite to its CharacterForge character + condition
@@ -11,6 +11,7 @@
 - [ ] Mask-brush "generate this part" inpainting for a sprite
 
 ## Done
+- [x] Layer tilt: a per-layer `rot` in degrees (clockwise positive, -180..180, about the feet) in the saved scene, the server export and the editor (Tilt slider, Reset tilt, `,` and `.` keys, Shift = 5 degrees); web/tilt.js holds the shared geometry
 - [x] Crowd sets: POST /api/sprites/generate with `variants` (1 to 8 items, each its own pose/action/expression/seed, one character), per-item job results, a crowd-set box in the sprite form (`pose | action | expression` per line)
 - [x] Action poses for crowd sprites: club_swing, kick, fist_raised, curled_ground (authored in height units for the portrait sprite canvas; checked in pixel space)
 - [x] Backdrop + sprite library: generate through PromptForge or upload
