@@ -25,7 +25,12 @@ def to_png(img):
 
 
 def cut_out(img):
-    """RGB on a plain ground -> RGBA with the character alone.
+    """RGB on a plain ground -> RGBA with the character alone."""
+    return cut_out_many([img])[0]
+
+
+def cut_out_many(imgs):
+    """cut_out for several images with ONE model session (loading it is the slow part).
 
     The ONNX session is NOT kept between calls: it holds ~1.2 GB of RAM, and this box shares 20 GB
     with ComfyUI and Ollama (PromptForge refuses to generate below 2 GB available)."""
@@ -34,7 +39,7 @@ def cut_out(img):
     os.environ.setdefault("U2NET_HOME", os.path.join(store.ROOT, ".models"))
     session = new_session("isnet-anime")
     try:
-        return remove(img.convert("RGB"), session=session)
+        return [remove(i.convert("RGB"), session=session) for i in imgs]
     finally:
         del session
         gc.collect()
