@@ -43,6 +43,14 @@
       <span class="grow"></span><label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="upCut" checked> cut out background</label>
       <input type="file" id="spFile" accept="image/*" multiple></div>
   </div>
+  <details id="splitBox" style="margin:12px 0"><summary style="cursor:pointer;padding:6px 0"><b>Split an image into characters</b> <span class="muted">(a scene with several characters, each becomes its own sprite)</span></summary>
+    <div class="bar" style="flex-wrap:wrap;gap:8px;margin:8px 0"><input type="file" id="splitFile" accept="image/*"><button id="splitAuto" disabled>Auto-detect</button>
+      <button id="splitDel" disabled>Delete box</button><button id="splitClear" disabled>Clear boxes</button>
+      <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="splitPc" checked> trim overlaps with PhotoCraft outlines</label>
+      <button class="primary" id="splitGo" disabled>Split into sprites</button><span id="splitStatus" class="muted"></span></div>
+    <div class="muted">Drag on the image to draw a box round one character (include props, leave the neighbours out as far as you can). Click a box to select it. Touching characters need a box each.</div>
+    <div style="overflow:auto;margin-top:8px"><canvas id="splitCanvas" style="max-width:100%;cursor:crosshair;display:none"></canvas></div>
+  </details>
   <div class="cards" id="spCards"></div>
 </section>
 
@@ -75,4 +83,4 @@
   <div class="checker" style="overflow:auto"><canvas id="edCanvas"></canvas></div>
   <div class="muted">Erase paints transparent; "Paint back" restores pixels from the original cut-out. Save writes the sprite.</div>
 </div></div>
-<script src="crowd.js"></script><script src="tilt.js"></script><script src="app.js"></script></body></html>
+<script src="crowd.js"></script><script src="tilt.js"></script><script src="app.js"></script><script src="split.js"></script></body></html>
