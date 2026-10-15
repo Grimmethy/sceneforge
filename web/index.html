@@ -80,7 +80,21 @@
     <button id="edRecut" title="Run the cut-out again from the original">Re-cut</button>
     <button id="edOrig" title="Undo all edits">Restore original</button>
     <button id="edSave" class="primary">Save</button><button id="edClose">Close</button></div>
+  <div class="bar" id="edTools" style="flex-wrap:wrap;gap:6px">
+    <b>Tool</b>
+    <button data-tool="brush" class="primary" title="Round brush (Erase / Paint back above)">Brush</button>
+    <button data-tool="lasso" title="Drag a freehand loop; the action below is applied inside it">Lasso</button>
+    <button data-tool="poly" title="Click corners; double-click, Enter or click the first corner to close; Esc cancels">Polygon</button>
+    <button data-tool="wand" title="Click a colour; the action below is applied to the matching pixels">Wand</button>
+    <button data-tool="slice" title="Drag a line; everything on the right-hand side of the arrow is cut off">Slice</button>
+    <label>Action <select id="edAct"><option value="erase">Erase inside</option><option value="keep">Keep inside only</option><option value="restore">Paint back inside</option></select></label>
+    <label>Wand tolerance <input type="range" id="edTol" min="0" max="120" value="24"></label>
+    <label style="flex-direction:row;gap:4px;align-items:center"><input type="checkbox" id="edContig" checked> contiguous</label>
+    <label style="flex-direction:row;gap:4px;align-items:center" title="Slice: save the cut-off part as its own sprite"><input type="checkbox" id="edKeepCut"> keep slice-off as new sprite</label>
+    <span class="grow"></span><button id="edUndo" disabled title="Ctrl+Z">Undo</button><button id="edRedo" disabled title="Ctrl+Shift+Z">Redo</button>
+  </div>
   <div class="checker" style="overflow:auto"><canvas id="edCanvas"></canvas></div>
   <div class="muted">Erase paints transparent; "Paint back" restores pixels from the original cut-out. Save writes the sprite.</div>
 </div></div>
-<script src="crowd.js"></script><script src="tilt.js"></script><script src="app.js"></script><script src="split.js"></script></body></html>
+<script src="crowd.js"></script><script src="tilt.js"></script><script src="app.js"></script><script src="split.js"></script>
+<script src="edtools-core.js"></script><script src="edtools.js"></script></body></html>
