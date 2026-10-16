@@ -27,6 +27,8 @@
 </section>
 
 <section class="view" id="v-sprites" hidden>
+  <div class="bar secnav" id="spNav"><button data-go="spForm">Generate</button><button data-go="splitBox">Split an image</button><button data-go="spCards">Library</button>
+    <input type="text" id="spFilter" placeholder="filter library by name" title="Show only library sprites whose name contains this"></div>
   <div class="form" id="spForm">
     <label>Character<select id="spChar"></select></label>
     <label>Condition<select id="spCond"></select></label>
@@ -45,7 +47,7 @@
   </div>
   <details id="splitBox" open style="margin:12px 0"><summary style="cursor:pointer;padding:6px 0"><b>Split an image into characters</b> <span class="muted">(a scene with several characters, each becomes its own sprite)</span></summary>
     <div class="bar" style="flex-wrap:wrap;gap:8px;margin:8px 0"><input type="file" id="splitFile" accept="image/*"><button id="splitAuto" disabled title="Boxes round the separate figures (touching characters come out as one box)">Auto-detect</button><button id="splitPeople" disabled title="One box per person, found with OpenPose on the CPU (a minute or two). For crowds where the characters touch; adjust the boxes afterwards.">Find people</button>
-      <button id="splitDel" disabled>Delete box</button>
+      <button id="splitDel" disabled>Delete box</button><button id="splitZoom" title="Show the image at full size and scroll around it">Zoom</button><button id="splitEdit" title="On a touchscreen a finger drag scrolls the page. Turn this on to draw and move boxes with your finger instead">Edit boxes: off</button>
       <label style="flex-direction:row;gap:4px;align-items:center" title="Boxes with the same number are parts of one character">Character # <input type="number" id="splitGroup" min="1" max="12" style="width:64px" disabled></label>
       <button id="splitPart" disabled title="Draw another box that belongs to the selected character and takes its pixels from the others (a head in front of someone else's legs)">Add part to selected</button><button id="splitClear" disabled>Clear boxes</button>
       <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="splitPc" checked> trim overlaps with PhotoCraft outlines</label>
@@ -54,7 +56,7 @@
     <div style="overflow:auto;margin-top:8px"><canvas id="splitCanvas" style="max-width:100%;cursor:crosshair;display:none"></canvas></div>
     <div id="splitPreview" hidden style="margin-top:12px"><b>Preview</b> <span class="muted">(nothing is saved yet: untick what you do not want, rename, then save)</span>
       <div class="cards" id="splitPrevCards" style="margin-top:8px"></div>
-      <div class="bar" style="margin-top:8px"><button class="primary" id="splitSave">Save selected as sprites</button><button id="splitDiscard">Discard preview</button><span id="splitSaveStatus" class="muted"></span></div></div>
+      <div class="bar savebar"><button class="primary" id="splitSave">Save selected as sprites</button><button id="splitDiscard">Discard preview</button><span id="splitCount" class="muted"></span><span id="splitSaveStatus" class="muted"></span></div></div>
   </details>
   <div class="cards" id="spCards"></div>
 </section>
@@ -121,4 +123,4 @@
   <div class="muted">Erase paints transparent; "Paint back" restores pixels from the original cut-out. Save writes the sprite.</div>
 </div></div>
 <script src="crowd.js"></script><script src="boxedit.js"></script><script src="tilt.js"></script><script src="app.js"></script><script src="split.js"></script>
-<script src="edtools-core.js"></script><script src="edtools.js"></script><script src="regen.js"></script></body></html>
+<script src="edtools-core.js"></script><script src="edtools.js"></script><script src="regen.js"></script><div id="toast" hidden><span id="toastMsg"></span><button id="toastGo" class="small">Show</button><button id="toastX" class="small">Dismiss</button></div></body></html>

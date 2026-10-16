@@ -37,6 +37,7 @@ function splitLoad(file) {
     SP.scale = Math.min(1, 1100 / img.naturalWidth);
     const cv = spCv(); cv.width = Math.round(img.naturalWidth * SP.scale); cv.height = Math.round(img.naturalHeight * SP.scale); cv.style.display = 'block';
     $('splitAuto').disabled = false; $('splitPeople').disabled = false; splitDraw();
+    $('splitBox').open = true; cv.scrollIntoView({behavior: 'smooth', block: 'center'});     // the image sits below the hint text: bring it on screen
   };
   img.src = URL.createObjectURL(file);
 }
@@ -46,12 +47,16 @@ const splitHit = p => SP.boxes.findIndex(b => p[0] >= b[0] && p[0] <= b[0] + b[2
 
 // Dragging: with a box selected, grab one of its edges/corners to resize it or drag inside it to move it (Shift, or the
 // "Add part" mode, draws a NEW box instead). Anywhere else a drag draws a new box and a click selects the box under it.
-const spTol = () => 9 / SP.scale;                     // grab distance: 9 screen pixels, in image pixels
+const spTol = () => (SP.tolPx || 9) / SP.scale;       // grab distance in image pixels: 9 screen px for a mouse, 24 for a finger
 const spBounds = () => ({w: SP.img.naturalWidth, h: SP.img.naturalHeight});
 const spClampPt = p => [Math.max(0, Math.min(SP.img.naturalWidth, p[0])), Math.max(0, Math.min(SP.img.naturalHeight, p[1]))];
 spCv().tabIndex = 0;
-spCv().onmousedown = e => {
+spCv().onpointerdown = e => {
   if (!SP.img) return;
+  // A finger drag normally scrolls the page: it only edits boxes while "Edit boxes" is on (the canvas then has touch-action:none).
+  if (e.pointerType === 'touch' && !spCv().classList.contains('edit')) return;
+  SP.tolPx = e.pointerType === 'touch' ? 24 : 9;
+  try { spCv().setPointerCapture(e.pointerId); } catch (err) { /* synthetic event */ }
   spCv().focus();
   const p = splitPos(e);
   if (SP.sel >= 0 && !SP.partOf && !e.shiftKey) {
@@ -60,7 +65,7 @@ spCv().onmousedown = e => {
   }
   SP.drag = [p[0], p[1], 0, 0]; SP.start = p;
 };
-window.addEventListener('mousemove', e => {
+window.addEventListener('pointermove', e => {
   if (!SP.img) return;
   if (SP.op) {
     const p = splitPos(e);
@@ -74,14 +79,16 @@ window.addEventListener('mousemove', e => {
     spCv().style.cursor = SP.sel >= 0 && !SP.partOf && !e.shiftKey ? SFBoxEdit.cursorFor(SFBoxEdit.handleAt(SP.boxes[SP.sel], p, spTol())) : 'crosshair';
   }
 });
-window.addEventListener('mouseup', e => {
+const spUp = e => {
   if (SP.op) { SP.op = null; splitDraw(); return; }
   if (!SP.drag) return;
   const d = SP.drag.map(Math.round); SP.drag = null;
   if (d[2] > 12 && d[3] > 12) { SP.boxes.push(d.concat([SP.partOf || spNextGroup()])); SP.partOf = null; $('splitStatus').textContent = ''; SP.sel = SP.boxes.length - 1; }
   else SP.sel = splitHit(SP.start);          // a click, not a drag: select the box under it
   splitDraw();
-});
+};
+window.addEventListener('pointerup', spUp);
+window.addEventListener('pointercancel', spUp);
 spCv().onkeydown = e => {                              // arrows nudge the selected box (Shift: 10 px), Delete removes it, Esc lets go
   if (e.key === 'Escape') { SP.sel = -1; SP.partOf = null; splitDraw(); e.preventDefault(); return; }
   if (SP.sel < 0) return;
@@ -91,6 +98,16 @@ spCv().onkeydown = e => {                              // arrows nudge the selec
   SP.boxes[SP.sel] = SFBoxEdit.applyDrag(SP.boxes[SP.sel], 'move', d[0], d[1], spBounds()); splitDraw(); e.preventDefault();
 };
 
+$('splitZoom').onclick = () => {                      // full size inside the scrolling wrapper, for placing boxes on a small screen
+  SP.zoom = !SP.zoom; spCv().style.maxWidth = SP.zoom ? 'none' : '100%'; $('splitZoom').textContent = SP.zoom ? 'Fit' : 'Zoom';
+};
+$('splitEdit').onclick = () => {
+  const on = spCv().classList.toggle('edit'); $('splitEdit').textContent = 'Edit boxes: ' + (on ? 'on' : 'off'); $('splitEdit').classList.toggle('primary', on);
+};
+// Errors go in the status line (red), never alert(). Any later status text clears the red.
+let spFailing = false;
+new MutationObserver(() => { if (!spFailing) $('splitStatus').classList.remove('err'); }).observe($('splitStatus'), {childList: true, characterData: true, subtree: true});
+function spFail(e) { spFailing = true; const el = $('splitStatus'); el.textContent = e.message || String(e); el.classList.add('err'); queueMicrotask(() => { spFailing = false; }); }
 $('splitFile').onchange = e => { if (e.target.files[0]) splitLoad(e.target.files[0]); };
 $('splitDel').onclick = () => { if (SP.sel >= 0) { SP.boxes.splice(SP.sel, 1); SP.sel = -1; splitDraw(); } };
 $('splitClear').onclick = () => { SP.boxes = []; SP.sel = -1; SP.partOf = null; splitDraw(); };
@@ -99,19 +116,20 @@ $('splitPart').onclick = () => { if (SP.sel >= 0) { SP.partOf = SP.boxes[SP.sel]
 $('splitAuto').onclick = async () => {
   $('splitStatus').textContent = 'finding figures…';
   try { SP.boxes = (await api('/api/sprites/detect', SP.file)).boxes.map((b, i) => b.slice(0, 4).concat([i + 1])); SP.partOf = null; SP.sel = -1; $('splitStatus').textContent = SP.boxes.length + ' found, adjust if needed'; splitDraw(); }
-  catch (e) { $('splitStatus').textContent = ''; alert(e.message); }
+  catch (e) { spFail(e); }
 };
 $('splitPeople').onclick = async () => {   // OpenPose on the CPU: one box per person, for crowds that auto-detect returns as one blob
   $('splitStatus').textContent = 'finding people (a minute or two, on the CPU)…'; $('splitPeople').disabled = true; $('splitAuto').disabled = true;
   try {
     const r = await api('/api/sprites/detect?people=1', SP.file);
     SP.boxes = r.boxes.map((b, i) => b.slice(0, 4).concat([i + 1])); SP.sel = -1; SP.partOf = null;
-    $('splitStatus').textContent = r.boxes.length + ' people found: move and resize by deleting and redrawing a box, set Character # to merge parts, then Preview split';
+    $('splitStatus').textContent = r.boxes.length + ' people found: drag the edges of a box to resize it, or its middle to move it (touch: turn on Edit boxes), set Character # to merge parts, then Preview split';
     splitDraw();
-  } catch (e) { $('splitStatus').textContent = ''; alert(e.message); }
+  } catch (e) { spFail(e); }
   $('splitPeople').disabled = false; $('splitAuto').disabled = false;
 };
 // Preview: the server cuts the characters out and returns them WITHOUT saving; Save uploads the ones left ticked.
+const spCount = () => { const all = document.querySelectorAll('.spKeep'); $('splitCount').textContent = [...all].filter(c => c.checked).length + ' of ' + all.length + ' selected'; };
 const spClearPreview = () => { SP.preview = null; $('splitPreview').hidden = true; $('splitPrevCards').innerHTML = ''; $('splitSaveStatus').textContent = ''; };
 $('splitGo').onclick = async () => {
   $('splitStatus').textContent = 'cutting ' + new Set(SP.boxes.map(b => b[4])).size + ' characters (a minute or two)…'; $('splitGo').disabled = true; spClearPreview();
@@ -122,9 +140,10 @@ $('splitGo').onclick = async () => {
     $('splitPrevCards').innerHTML = r.sprites.map((s, i) => `<div class="card2"><div class="pic checker"><img alt="${esc(s.name)}" src="${s.png}"></div>
       <div class="bar"><input type="checkbox" class="spKeep" data-i="${i}" checked title="Save this one"><input type="text" class="spName" data-i="${i}" value="${esc(s.name)}" style="flex:1;min-width:0"></div>
       <div class="muted">${s.w} x ${s.h}</div></div>`).join('');
+    document.querySelectorAll('.spKeep').forEach(c => { c.onchange = spCount; }); spCount();
     $('splitPreview').hidden = false; $('splitPreview').scrollIntoView({block: 'nearest'});
     $('splitStatus').textContent = r.sprites.length + ' cut out' + (r.photocraft ? ' (overlaps trimmed)' : '') + (r.skipped && r.skipped.length ? '. Nothing was left of character ' + r.skipped.join(', ') + ' (its box sits inside another character: delete it or redraw)' : '') + '. Adjust the boxes and preview again, or save.';
-  } catch (e) { $('splitStatus').textContent = ''; alert(e.message); }
+  } catch (e) { spFail(e); }
   splitDraw();
 };
 $('splitDiscard').onclick = spClearPreview;
@@ -133,12 +152,15 @@ $('splitSave').onclick = async () => {
   if (!keep.length) { $('splitSaveStatus').textContent = 'tick at least one'; return; }
   $('splitSave').disabled = true; $('splitSaveStatus').textContent = 'saving…';
   try {
+    const ids = [];
     for (const i of keep) {
       const name = document.querySelector(`.spName[data-i="${i}"]`).value.trim() || SP.preview[i].name;
-      await api(`/api/sprites/upload?name=${encodeURIComponent(name)}`, await (await fetch(SP.preview[i].png)).blob());
+      ids.push((await api(`/api/sprites/upload?name=${encodeURIComponent(name)}`, await (await fetch(SP.preview[i].png)).blob())).id);
     }
+    S.fresh = new Set(ids);                       // ringed + tagged "new" in the library until the page is reloaded
     if (typeof loadAssets === 'function') await loadAssets();
-    spClearPreview(); $('splitStatus').textContent = keep.length + ' sprite' + (keep.length > 1 ? 's' : '') + ' saved to the library';
-  } catch (e) { $('splitSaveStatus').textContent = ''; alert(e.message); }
+    const msg = keep.length + ' sprite' + (keep.length > 1 ? 's' : '') + ' saved to the library';
+    spClearPreview(); $('splitStatus').textContent = msg; toast(msg, 'Show', () => showFresh(ids));
+  } catch (e) { $('splitSaveStatus').textContent = ''; spFail(e); }
   $('splitSave').disabled = false;
 };

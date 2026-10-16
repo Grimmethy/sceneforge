@@ -48,7 +48,7 @@
   }
   function applyOp(mask) {
     const op = $('edAct').value;
-    if (op === 'restore' && !ed.orig) { alert('This sprite has no original to paint back from.'); return; }
+    if (op === 'restore' && !ed.orig) { fail('This sprite has no original to paint back from.'); return; }
     checkpoint();
     const d = snap(); E.applyMask(toImg(d), mask, op, op === 'restore' ? origImg() : null);
     edX.putImageData(d, 0, 0);
@@ -63,7 +63,7 @@
         c.getContext('2d').putImageData(new ImageData(part.img.data, edC.width, edC.height), -x, -y);
         const blob = await new Promise(r => c.toBlob(r, 'image/png'));
         try { await api(`/api/sprites/upload?name=${encodeURIComponent($('edName').textContent + '-cut')}`, blob); await loadAssets(); }
-        catch (e) { alert(e.message); return; }
+        catch (e) { fail(e); return; }
       }
     }
     checkpoint();

@@ -54,3 +54,37 @@ textarea{width:100%;min-height:54px}
 .mbox .checker{align-self:center;display:inline-block;max-width:100%}
 /* The hidden attribute must win over any display rule (.bar is display:flex): the Regenerate panel was always open without this. */
 [hidden]{display:none!important}
+
+/* ---- phone layout (<= 700px), 2026-10-16 walkthrough F1/F7/F13 ---- */
+.cards{gap:14px}
+.card2{box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.card2 .meta{border-top:1px solid var(--line);background:color-mix(in srgb,var(--line) 30%,var(--panel))}
+.chip.new{background:var(--acc);color:#fff}
+.card2.fresh{outline:2px solid var(--acc)}
+.secnav{position:static;margin:10px 0 0;gap:6px}
+.secnav input{flex:1 1 120px;min-width:0}
+#splitBox,#spForm,#spCards{scroll-margin-top:96px}
+#splitCanvas{touch-action:pan-y pinch-zoom}
+#splitCanvas.edit{touch-action:none}
+#splitEdit{display:none}
+@media (pointer:coarse){#splitEdit{display:inline-block}}
+.savebar{position:sticky;bottom:0;z-index:2;background:var(--bg);padding:8px 0;border-top:1px solid var(--line);margin-top:8px}
+#toast{position:fixed;left:12px;right:12px;bottom:14px;z-index:20;background:var(--panel);color:var(--fg);border:1px solid var(--acc);border-radius:10px;padding:10px 12px;display:flex;gap:10px;align-items:center;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+#toast span{flex:1}
+#status.err{color:var(--bad);font-size:13px;white-space:normal}
+@media (max-width:700px){
+  body{padding:0 10px 40px}
+  header{flex-wrap:wrap;gap:6px;padding:8px 0}
+  header nav{order:3;flex:1 1 100%;overflow-x:auto}
+  header nav button{flex:1 0 auto}
+  #status{flex:1 1 100%;order:4}
+  .editor{grid-template-columns:minmax(0,1fr)}
+  #stageWrap{order:1}.editor>.panel:first-child{order:2}.editor>.panel:last-child{order:3}
+  .panel{max-height:none}.thumbs{grid-template-columns:repeat(4,1fr)}
+  .bar{gap:6px}.bar input[type=text]{flex:1 1 140px;min-width:0}
+  .cards,#splitPrevCards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .form label,.form .wide{min-width:0}.form select,.form input[type=text],.form input[type=number],.form textarea{width:100%;min-width:0}
+  .mbox{max-width:100vw;max-height:100vh;border-radius:0}
+  #edCanvas{max-width:92vw}
+}
