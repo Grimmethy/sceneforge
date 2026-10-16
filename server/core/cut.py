@@ -45,9 +45,12 @@ def cut_out_many(imgs):
         gc.collect()
 
 
-def keep_main_figure(rgba, reach=8):
+def keep_main_figure(rgba, reach=8, keep_owned_blobs=False):
     """Drop blobs that are not the character (companions, stones, paper); keep the largest blob and
-    any small blob within `reach` px of it (a held whip or torch)."""
+    any small blob within `reach` px of it (a held whip or torch). keep_owned_blobs: the caller has already removed
+    the junk blobs, so every blob left stays (split.keep_owned)."""
+    if keep_owned_blobs:
+        return rgba
     import numpy as np
     from scipy import ndimage
     a = np.array(rgba.split()[3])

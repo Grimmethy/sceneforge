@@ -41,7 +41,7 @@ INFO = {
         {"method": "POST", "path": "/api/backgrounds|sprites/generate", "desc": "PromptForge job -> {job_id}"},
         {"method": "POST", "path": "/api/backgrounds|sprites/upload?name=", "desc": "raw image body (sprites: ?cutout=1 to cut out)"},
         {"method": "POST", "path": "/api/sprites/detect", "desc": "image body -> boxes of the separate figures in it"},
-        {"method": "POST", "path": "/api/sprites/split?boxes=[[x,y,w,h]..]&name=", "desc": "image with several characters -> one cut-out sprite per box (rembg, overlaps trimmed with PhotoCraft object outlines when its CLI is installed)"},
+        {"method": "POST", "path": "/api/sprites/split?boxes=[[x,y,w,h(,character)]..]&name=", "desc": "image with several characters -> one cut-out sprite per character; boxes sharing a character number are parts of it and extra parts claim their pixels (rembg, overlaps trimmed with PhotoCraft object outlines when its CLI is installed)"},
         {"method": "PUT", "path": "/api/sprites/<id>/image", "desc": "replace a sprite with an edited PNG (eraser)"},
         {"method": "POST", "path": "/api/sprites/<id>/clean|recut|restore", "desc": "keep main figure / re-run cut-out / undo manual edits"},
         {"method": "GET", "path": "/api/jobs/<id>", "desc": "generation job progress"},
@@ -229,7 +229,7 @@ def sprites_detect():
 
 @app.route("/api/sprites/split", methods=["POST"])
 def sprites_split():
-    """One image with several characters -> one cut-out sprite per box (?boxes=[[x,y,w,h],...])."""
+    """One image with several characters -> one cut-out sprite per character (?boxes=[[x,y,w,h(,character)],...])."""
     img = _body_image()
     try:
         boxes = json.loads(request.args.get("boxes") or "[]")

@@ -71,26 +71,89 @@ def detect_boxes(img, min_frac=0.004, grow=6):
     return sorted(boxes)
 
 
+def parse_boxes(boxes, size):
+    """[[x, y, w, h(, character)], ...] -> [(clamped box, character key)]. A box without a character number is its
+    own character; boxes sharing a number are parts of one character (the first is its main box)."""
+    out = []
+    for n, b in enumerate(boxes):
+        if len(b) not in (4, 5):
+            raise ValueError("a box is [x, y, w, h] or [x, y, w, h, character]")
+        key = str(int(b[4])) if len(b) == 5 and b[4] is not None else "_%d" % n
+        out.append((clamp_box(b[:4], size), key))
+    return out
+
+
+def keep_owned(a, own, share=0.3):
+    """Alpha with the blobs that are NOT mostly inside the character's own outline removed (junk from a neighbour's
+    crop). A blob cut off from the body by an overlapping character (legs behind someone's torso) stays, which
+    cut.keep_main_figure alone would throw away as 'not the main figure'."""
+    import numpy as np
+    from scipy import ndimage
+    lab, n = ndimage.label(a > 24)
+    if n <= 1:
+        return a
+    sizes = ndimage.sum(np.ones_like(a), lab, range(1, n + 1))
+    inside = ndimage.sum(own, lab, range(1, n + 1))
+    keep = np.zeros(n + 1, bool)
+    keep[1:] = inside >= share * sizes
+    keep[1 + int(np.argmax(sizes))] = True
+    return (a * keep[lab]).astype(a.dtype)
+
+
 def split_characters(img, boxes, use_photocraft=True):
-    """-> (list of RGBA sprites, one per box in order, whether PhotoCraft outlines were used)."""
+    """-> (list of RGBA sprites, one per character in order of first appearance, whether PhotoCraft was used).
+
+    A character with several boxes is the union of its parts. The EXTRA parts (every box after the first) CLAIM their
+    pixels: whatever PhotoCraft outlines inside them is removed from every other character, even where that other
+    character's own outline also covers it (a goat's head drawn in front of a pig's legs)."""
     import numpy as np
     from scipy import ndimage
     img = img.convert("RGB")
-    boxes = [clamp_box(b, img.size) for b in boxes]
-    crops = [pad_box(b, img.size) for b in boxes]
+    W, H = img.size
+    items = parse_boxes(boxes, img.size)
+    crops = [pad_box(b, img.size) for b, _ in items]
     cuts = cut.cut_out_many([img.crop((x, y, x + w, y + h)) for x, y, w, h in crops])
-    cli = cli_path() if use_photocraft and len(boxes) > 1 else None
-    masks = [object_mask(img, b, cli) if cli else None for b in boxes]
+    cli = cli_path() if use_photocraft and len(items) > 1 else None
+    masks = [object_mask(img, b, cli) if cli else None for b, _ in items]
+    for k, ((bx, by, bw, bh), m) in enumerate(zip(crops, masks)):     # an outline can spill past its box: keep it inside
+        if m is not None:
+            inside = np.zeros_like(m)
+            inside[by:by + bh, bx:bx + bw] = True
+            masks[k] = m & inside
     used = any(m is not None for m in masks)
+    groups = {}
+    for idx, (_, key) in enumerate(items):
+        groups.setdefault(key, []).append(idx)
+    alpha, own, claim = {}, {}, {}
+    for key, idxs in groups.items():
+        a, o, c = np.zeros((H, W), np.uint8), None, None
+        for n, idx in enumerate(idxs):
+            x, y, w, h = crops[idx]
+            a[y:y + h, x:x + w] = np.maximum(a[y:y + h, x:x + w], np.array(cuts[idx].split()[3]))
+            m = masks[idx]
+            if m is not None:
+                o = m if o is None else (o | m)
+            if len(idxs) > 1:                       # a character drawn with parts is in front of whatever it overlaps
+                bx, by, bw, bh = items[idx][0]
+                rect = np.zeros((H, W), bool)
+                rect[by:by + bh, bx:bx + bw] = True
+                m = rect if m is None else (m & rect)   # Object Selection can spill past its box: a claim stays inside it
+                c = m if c is None else (c | m)
+        alpha[key], own[key], claim[key] = a, o, c
     out = []
-    for i, (rgba, (x, y, w, h)) in enumerate(zip(cuts, crops)):
-        a = np.array(rgba.split()[3])
-        for j, m in enumerate(masks):
-            if j == i or m is None:
+    for key in groups:
+        a = alpha[key]
+        for other in groups:
+            if other == key:
                 continue
-            others = m & ~masks[i] if masks[i] is not None else m
-            a[ndimage.binary_dilation(others[y:y + h, x:x + w], iterations=4)] = 0   # the outline's own soft edge
-        rgba = rgba.copy()
+            if own[other] is not None:
+                others = own[other] & ~own[key] if own[key] is not None else own[other]
+                a[ndimage.binary_dilation(others, iterations=4)] = 0     # the outline's own soft edge
+            if claim[other] is not None:
+                a[ndimage.binary_dilation(claim[other], iterations=2)] = 0
+        rgba = img.convert("RGBA")
+        if own[key] is not None:
+            a = keep_owned(a, own[key])
         rgba.putalpha(Image.fromarray(a))
-        out.append(cut.crop_to_content(cut.keep_main_figure(rgba)))
+        out.append(cut.crop_to_content(cut.keep_main_figure(rgba, keep_owned_blobs=own[key] is not None)))
     return out, used

@@ -1,7 +1,11 @@
 'use strict';
 // "Split an image into characters": draw a box per character on an uploaded image, the server cuts each out
 // (POST /api/sprites/split) and the new sprites appear in the library. Needs app.js's $, api, say-style helpers.
-const SP = {file: null, img: null, boxes: [], sel: -1, drag: null, scale: 1};
+const SP = {file: null, img: null, boxes: [], sel: -1, drag: null, scale: 1, partOf: null};   // box = [x, y, w, h, character #]
+const SP_COLORS = ['#3fd2ff', '#ff7a3f', '#7dff6b', '#ff4fd8', '#ffe14a', '#9b7bff', '#4ff0c0', '#ff6b6b', '#c0c0c0', '#8fb0ff', '#ffb36b', '#b6ff6b'];
+const spColor = g => SP_COLORS[(g - 1) % SP_COLORS.length];
+const spNextGroup = () => SP.boxes.reduce((m, b) => Math.max(m, b[4]), 0) + 1;
+const spIsPart = i => SP.boxes.findIndex(b => b[4] === SP.boxes[i][4]) !== i;   // not the first box of its character
 const spCv = () => $('splitCanvas');
 
 function splitDraw() {
@@ -9,19 +13,20 @@ function splitDraw() {
   if (!SP.img) return;
   x.drawImage(SP.img, 0, 0, cv.width, cv.height);
   SP.boxes.concat(SP.drag ? [SP.drag] : []).forEach((b, i) => {
-    const on = i === SP.sel;
-    x.lineWidth = on ? 3 : 2; x.strokeStyle = on ? '#ffd23f' : '#3fd2ff';
+    const on = i === SP.sel, g = b[4] || (SP.partOf || spNextGroup());
+    x.lineWidth = on ? 4 : 2; x.strokeStyle = spColor(g); x.setLineDash(i < SP.boxes.length && spIsPart(i) ? [6, 4] : []);
     x.strokeRect(b[0] * SP.scale, b[1] * SP.scale, b[2] * SP.scale, b[3] * SP.scale);
-    x.fillStyle = x.strokeStyle; x.font = '14px sans-serif'; x.fillText(String(i + 1), b[0] * SP.scale + 4, b[1] * SP.scale + 16);
+    x.fillStyle = x.strokeStyle; x.font = '14px sans-serif'; x.fillText(String(g) + (i < SP.boxes.length && spIsPart(i) ? ' (part)' : ''), b[0] * SP.scale + 4, b[1] * SP.scale + 16);
   });
   const has = SP.boxes.length > 0;
   $('splitGo').disabled = !has; $('splitClear').disabled = !has; $('splitDel').disabled = SP.sel < 0;
+  $('splitPart').disabled = SP.sel < 0; $('splitGroup').disabled = SP.sel < 0; $('splitGroup').value = SP.sel >= 0 ? SP.boxes[SP.sel][4] : '';
 }
 
 function splitLoad(file) {
   const img = new Image();
   img.onload = () => {
-    SP.img = img; SP.file = file; SP.boxes = []; SP.sel = -1; SP.drag = null;
+    SP.img = img; SP.file = file; SP.boxes = []; SP.sel = -1; SP.drag = null; SP.partOf = null;
     SP.scale = Math.min(1, 1100 / img.naturalWidth);
     const cv = spCv(); cv.width = Math.round(img.naturalWidth * SP.scale); cv.height = Math.round(img.naturalHeight * SP.scale); cv.style.display = 'block';
     $('splitAuto').disabled = false; splitDraw();
@@ -41,21 +46,23 @@ spCv().onmousemove = e => {
 window.addEventListener('mouseup', e => {
   if (!SP.drag) return;
   const d = SP.drag.map(Math.round); SP.drag = null;
-  if (d[2] > 12 && d[3] > 12) { SP.boxes.push(d); SP.sel = SP.boxes.length - 1; }
+  if (d[2] > 12 && d[3] > 12) { SP.boxes.push(d.concat([SP.partOf || spNextGroup()])); SP.partOf = null; $('splitStatus').textContent = ''; SP.sel = SP.boxes.length - 1; }
   else SP.sel = splitHit(SP.start);          // a click, not a drag: select the box under it
   splitDraw();
 });
 
 $('splitFile').onchange = e => { if (e.target.files[0]) splitLoad(e.target.files[0]); };
 $('splitDel').onclick = () => { if (SP.sel >= 0) { SP.boxes.splice(SP.sel, 1); SP.sel = -1; splitDraw(); } };
-$('splitClear').onclick = () => { SP.boxes = []; SP.sel = -1; splitDraw(); };
+$('splitClear').onclick = () => { SP.boxes = []; SP.sel = -1; SP.partOf = null; splitDraw(); };
+$('splitGroup').onchange = () => { if (SP.sel >= 0) { SP.boxes[SP.sel][4] = Math.max(1, Math.min(12, +$('splitGroup').value || 1)); splitDraw(); } };
+$('splitPart').onclick = () => { if (SP.sel >= 0) { SP.partOf = SP.boxes[SP.sel][4]; $('splitStatus').textContent = 'draw the part that belongs to character ' + SP.partOf; splitDraw(); } };
 $('splitAuto').onclick = async () => {
   $('splitStatus').textContent = 'finding figures…';
-  try { SP.boxes = (await api('/api/sprites/detect', SP.file)).boxes; SP.sel = -1; $('splitStatus').textContent = SP.boxes.length + ' found, adjust if needed'; splitDraw(); }
+  try { SP.boxes = (await api('/api/sprites/detect', SP.file)).boxes.map((b, i) => b.slice(0, 4).concat([i + 1])); SP.partOf = null; SP.sel = -1; $('splitStatus').textContent = SP.boxes.length + ' found, adjust if needed'; splitDraw(); }
   catch (e) { $('splitStatus').textContent = ''; alert(e.message); }
 };
 $('splitGo').onclick = async () => {
-  $('splitStatus').textContent = 'cutting ' + SP.boxes.length + ' characters…'; $('splitGo').disabled = true;
+  $('splitStatus').textContent = 'cutting ' + new Set(SP.boxes.map(b => b[4])).size + ' characters…'; $('splitGo').disabled = true;
   const name = encodeURIComponent(SP.file.name.replace(/\.[^.]+$/, ''));
   try {
     const r = await api(`/api/sprites/split?name=${name}&photocraft=${$('splitPc').checked ? 1 : 0}&boxes=${encodeURIComponent(JSON.stringify(SP.boxes))}`, SP.file);
