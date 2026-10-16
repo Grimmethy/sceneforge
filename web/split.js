@@ -18,6 +18,13 @@ function splitDraw() {
     x.strokeRect(b[0] * SP.scale, b[1] * SP.scale, b[2] * SP.scale, b[3] * SP.scale);
     x.fillStyle = x.strokeStyle; x.font = '14px sans-serif'; x.fillText(String(g) + (i < SP.boxes.length && spIsPart(i) ? ' (part)' : ''), b[0] * SP.scale + 4, b[1] * SP.scale + 16);
   });
+  if (SP.sel >= 0 && SP.boxes[SP.sel]) {                       // handles: 4 corners + 4 edge midpoints
+    const [bx, by, bw, bh] = SP.boxes[SP.sel].map(v => v * SP.scale);
+    x.setLineDash([]); x.fillStyle = '#fff'; x.strokeStyle = '#000'; x.lineWidth = 1.5;
+    for (const [hx, hy] of [[bx, by], [bx + bw / 2, by], [bx + bw, by], [bx, by + bh / 2], [bx + bw, by + bh / 2], [bx, by + bh], [bx + bw / 2, by + bh], [bx + bw, by + bh]]) {
+      x.fillRect(hx - 4, hy - 4, 8, 8); x.strokeRect(hx - 4, hy - 4, 8, 8);
+    }
+  }
   const has = SP.boxes.length > 0;
   $('splitGo').disabled = !has; $('splitClear').disabled = !has; $('splitDel').disabled = SP.sel < 0;
   $('splitPart').disabled = SP.sel < 0; $('splitGroup').disabled = SP.sel < 0; $('splitGroup').value = SP.sel >= 0 ? SP.boxes[SP.sel][4] : '';
@@ -26,7 +33,7 @@ function splitDraw() {
 function splitLoad(file) {
   const img = new Image();
   img.onload = () => {
-    spClearPreview(); SP.img = img; SP.file = file; SP.boxes = []; SP.sel = -1; SP.drag = null; SP.partOf = null;
+    spClearPreview(); SP.img = img; SP.file = file; SP.boxes = []; SP.sel = -1; SP.drag = null; SP.op = null; SP.partOf = null;
     SP.scale = Math.min(1, 1100 / img.naturalWidth);
     const cv = spCv(); cv.width = Math.round(img.naturalWidth * SP.scale); cv.height = Math.round(img.naturalHeight * SP.scale); cv.style.display = 'block';
     $('splitAuto').disabled = false; $('splitPeople').disabled = false; splitDraw();
@@ -37,19 +44,52 @@ function splitLoad(file) {
 const splitPos = e => { const r = spCv().getBoundingClientRect(); return [(e.clientX - r.left) * spCv().width / r.width / SP.scale, (e.clientY - r.top) * spCv().height / r.height / SP.scale]; };
 const splitHit = p => SP.boxes.findIndex(b => p[0] >= b[0] && p[0] <= b[0] + b[2] && p[1] >= b[1] && p[1] <= b[1] + b[3]);
 
-spCv().onmousedown = e => { const p = splitPos(e); SP.drag = [p[0], p[1], 0, 0]; SP.start = p; };
-spCv().onmousemove = e => {
-  if (!SP.drag) return;
-  const p = splitPos(e), s = SP.start;
-  SP.drag = [Math.min(s[0], p[0]), Math.min(s[1], p[1]), Math.abs(p[0] - s[0]), Math.abs(p[1] - s[1])]; splitDraw();
+// Dragging: with a box selected, grab one of its edges/corners to resize it or drag inside it to move it (Shift, or the
+// "Add part" mode, draws a NEW box instead). Anywhere else a drag draws a new box and a click selects the box under it.
+const spTol = () => 9 / SP.scale;                     // grab distance: 9 screen pixels, in image pixels
+const spBounds = () => ({w: SP.img.naturalWidth, h: SP.img.naturalHeight});
+const spClampPt = p => [Math.max(0, Math.min(SP.img.naturalWidth, p[0])), Math.max(0, Math.min(SP.img.naturalHeight, p[1]))];
+spCv().tabIndex = 0;
+spCv().onmousedown = e => {
+  if (!SP.img) return;
+  spCv().focus();
+  const p = splitPos(e);
+  if (SP.sel >= 0 && !SP.partOf && !e.shiftKey) {
+    const h = SFBoxEdit.handleAt(SP.boxes[SP.sel], p, spTol());
+    if (h) { SP.op = {handle: h, start: p, orig: SP.boxes[SP.sel].slice()}; e.preventDefault(); return; }
+  }
+  SP.drag = [p[0], p[1], 0, 0]; SP.start = p;
 };
+window.addEventListener('mousemove', e => {
+  if (!SP.img) return;
+  if (SP.op) {
+    const p = splitPos(e);
+    SP.boxes[SP.sel] = SFBoxEdit.applyDrag(SP.op.orig, SP.op.handle, p[0] - SP.op.start[0], p[1] - SP.op.start[1], spBounds());
+    splitDraw();
+  } else if (SP.drag) {
+    const p = spClampPt(splitPos(e)), s = SP.start;
+    SP.drag = [Math.min(s[0], p[0]), Math.min(s[1], p[1]), Math.abs(p[0] - s[0]), Math.abs(p[1] - s[1])]; splitDraw();
+  } else if (e.target === spCv()) {                    // hover: show what a press here would grab
+    const p = splitPos(e);
+    spCv().style.cursor = SP.sel >= 0 && !SP.partOf && !e.shiftKey ? SFBoxEdit.cursorFor(SFBoxEdit.handleAt(SP.boxes[SP.sel], p, spTol())) : 'crosshair';
+  }
+});
 window.addEventListener('mouseup', e => {
+  if (SP.op) { SP.op = null; splitDraw(); return; }
   if (!SP.drag) return;
   const d = SP.drag.map(Math.round); SP.drag = null;
   if (d[2] > 12 && d[3] > 12) { SP.boxes.push(d.concat([SP.partOf || spNextGroup()])); SP.partOf = null; $('splitStatus').textContent = ''; SP.sel = SP.boxes.length - 1; }
   else SP.sel = splitHit(SP.start);          // a click, not a drag: select the box under it
   splitDraw();
 });
+spCv().onkeydown = e => {                              // arrows nudge the selected box (Shift: 10 px), Delete removes it, Esc lets go
+  if (e.key === 'Escape') { SP.sel = -1; SP.partOf = null; splitDraw(); e.preventDefault(); return; }
+  if (SP.sel < 0) return;
+  if (e.key === 'Delete' || e.key === 'Backspace') { SP.boxes.splice(SP.sel, 1); SP.sel = -1; splitDraw(); e.preventDefault(); return; }
+  const step = e.shiftKey ? 10 : 1, d = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]}[e.key];
+  if (!d) return;
+  SP.boxes[SP.sel] = SFBoxEdit.applyDrag(SP.boxes[SP.sel], 'move', d[0], d[1], spBounds()); splitDraw(); e.preventDefault();
+};
 
 $('splitFile').onchange = e => { if (e.target.files[0]) splitLoad(e.target.files[0]); };
 $('splitDel').onclick = () => { if (SP.sel >= 0) { SP.boxes.splice(SP.sel, 1); SP.sel = -1; splitDraw(); } };
