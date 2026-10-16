@@ -43,6 +43,7 @@ INFO = {
         {"method": "POST", "path": "/api/sprites/detect", "desc": "image body -> boxes of the separate figures in it; ?people=1 finds one box per person with OpenPose instead (CPU, a minute or two, for crowds whose figures touch)"},
         {"method": "POST", "path": "/api/sprites/split?boxes=[[x,y,w,h(,character)]..]&name=", "desc": "image with several characters -> one cut-out sprite per character; boxes sharing a character number are parts of it and extra parts claim their pixels (rembg, overlaps trimmed with PhotoCraft object outlines when its CLI is installed)"},
         {"method": "PUT", "path": "/api/sprites/<id>/image", "desc": "replace a sprite with an edited PNG (eraser)"},
+        {"method": "POST", "path": "/api/sprites/<id>/regenerate", "desc": "{prompt, denoise 0.3-0.9 (0.55), pose (hold the pose with OpenPose)} -> {job_id}: redraw the whole sprite through PromptForge img2img with the sprite as the reference, then cut it out; /api/jobs/<id> reports the stage, /api/regenerate/<job>/image previews it, POST /api/regenerate/<job>/save {name} keeps it as a NEW sprite (meta.parent = the original)"},
         {"method": "POST", "path": "/api/sprites/<id>/clean|recut|restore", "desc": "keep main figure / re-run cut-out / undo manual edits"},
         {"method": "GET", "path": "/api/jobs/<id>", "desc": "generation job progress"},
         {"method": "GET|POST", "path": "/api/scenes", "desc": "list / save scenes"},
@@ -271,6 +272,35 @@ def sprite_replace(aid):
         return jsonify({"error": "not found"}), 404
     store.save_asset("sprites", cut.to_png(img), None, {"edited": True}, aid=aid)
     return jsonify(store.get_meta("sprites", aid))
+
+
+@app.route("/api/sprites/<aid>/regenerate", methods=["POST"])
+def sprite_regenerate(aid):
+    """Redraw the whole sprite with itself as the reference (PromptForge img2img). Returns a job id; /api/jobs/<id> reports the stage."""
+    try:
+        return jsonify({"job_id": gen.start_regenerate(aid, request.get_json(silent=True) or {})})
+    except KeyError:
+        return jsonify({"error": "not found"}), 404
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+
+@app.route("/api/regenerate/<jid>/image")
+def regenerate_preview(jid):
+    png = gen.regen_png(jid)
+    return send_file(io.BytesIO(png), mimetype="image/png") if png else (jsonify({"error": "no result"}), 404)
+
+
+@app.route("/api/regenerate/<jid>/save", methods=["POST"])
+def regenerate_save(jid):
+    """Keep a finished regeneration as a NEW sprite (the original is untouched), linked back to it by `parent`."""
+    png, j = gen.regen_png(jid), gen.job(jid)
+    if not png or not j:
+        return jsonify({"error": "no finished regeneration with that id"}), 404
+    parent = store.get_meta("sprites", j["sprite"]) or {}
+    name = (request.get_json(silent=True) or {}).get("name") or ("%s-regen" % parent.get("name", "sprite"))
+    return jsonify(store.save_asset("sprites", png, name, {"source": "regenerated", "parent": j["sprite"], "params": j["params"],
+                                                         "seed": j.get("seed")}, orig_bytes=png))
 
 
 @app.route("/api/sprites/<aid>/<action>", methods=["POST"])
