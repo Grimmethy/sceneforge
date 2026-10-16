@@ -255,5 +255,86 @@ class SplitTest(unittest.TestCase):
         self.assertEqual(r.status_code, 400)
 
 
+class RegenerateTest(unittest.TestCase):
+    """Sprite -> PromptForge /api/regenerate -> cut out -> preview -> saved as a NEW sprite linked to the original (fake PromptForge)."""
+
+    def setUp(self):
+        import http.server
+        import threading
+        from core import gen
+        self.gen = gen
+        self.seen = {}
+        test = self
+        result = png((10, 160, 10), (64, 96))
+
+        class PF(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _send(self, body, ctype="application/json"):
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_POST(self):
+                test.seen["body"] = self.rfile.read(int(self.headers["Content-Length"]))
+                self._send(b'{"job_id":"j1","seed":5}')
+
+            def do_GET(self):
+                if self.path.endswith("result.png"):
+                    self._send(result, "image/png")
+                else:
+                    self._send(b'{"status":"done"}')
+
+        self.srv = http.server.HTTPServer(("127.0.0.1", 0), PF)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.real_sleep = gen.time.sleep       # gen.time IS the time module: patching sleep below must not stop wait()
+        self.old = (gen.PF_URL, cut.cut_out, cut.keep_main_figure, gen.time.sleep)
+        gen.PF_URL = "http://127.0.0.1:%d" % self.srv.server_port
+        cut.cut_out = lambda img: img.convert("RGBA")
+        cut.keep_main_figure = lambda img, **k: img
+        gen.time.sleep = lambda s: None
+        self.c = forge.app.test_client()
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.gen.PF_URL, cut.cut_out, cut.keep_main_figure, self.gen.time.sleep = self.old
+
+    def wait(self, jid):
+        for _ in range(200):
+            j = self.c.get("/api/jobs/" + jid).get_json()
+            if j["status"] != "running":
+                return j
+            self.real_sleep(0.02)
+        self.fail("job never finished")
+
+    def test_needs_a_prompt_and_a_real_sprite(self):
+        s = self.c.post("/api/sprites/upload?name=Pig", data=png((200, 0, 0, 255), (40, 100), "RGBA")).get_json()
+        self.assertEqual(self.c.post("/api/sprites/%s/regenerate" % s["id"], json={}).status_code, 400)
+        self.assertEqual(self.c.post("/api/sprites/nope/regenerate", json={"prompt": "pig"}).status_code, 404)
+
+    def test_preview_then_save_links_to_the_original(self):
+        s = self.c.post("/api/sprites/upload?name=Pig", data=png((200, 0, 0, 255), (40, 100), "RGBA")).get_json()
+        r = self.c.post("/api/sprites/%s/regenerate" % s["id"], json={"prompt": "pig gentleman", "denoise": 5})
+        j = self.wait(r.get_json()["job_id"])
+        self.assertEqual(j["status"], "done", j)
+        self.assertEqual(j["params"]["denoise"], 0.9)                 # clamped
+        self.assertIn(b'name="prompt"', self.seen["body"])
+        self.assertEqual(self.c.get("/api/regenerate/%s/image" % j["id"]).status_code, 200)
+        before = len(self.c.get("/api/sprites").get_json())
+        m = self.c.post("/api/regenerate/%s/save" % j["id"], json={"name": "Pig v2"}).get_json()
+        self.assertEqual((m["name"], m["parent"], m["source"]), ("Pig v2", s["id"], "regenerated"))
+        self.assertEqual(len(self.c.get("/api/sprites").get_json()), before + 1)
+        self.assertEqual(self.c.post("/api/regenerate/zzz/save", json={}).status_code, 404)
+
+    def test_promptforge_down_reports_the_error(self):
+        s = self.c.post("/api/sprites/upload?name=Pig", data=png((200, 0, 0, 255), (40, 100), "RGBA")).get_json()
+        self.gen.PF_URL = "http://127.0.0.1:1"
+        j = self.wait(self.c.post("/api/sprites/%s/regenerate" % s["id"], json={"prompt": "pig"}).get_json()["job_id"])
+        self.assertEqual(j["status"], "error")
+        self.assertTrue(j["error"])
+
+
 if __name__ == "__main__":
     unittest.main()

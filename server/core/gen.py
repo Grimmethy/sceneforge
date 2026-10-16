@@ -7,6 +7,7 @@ import os
 import re
 import threading
 import time
+import urllib.error
 import urllib.request
 import uuid
 
@@ -299,6 +300,92 @@ def start_variants(params):
 
     threading.Thread(target=go, daemon=True).start()
     return jid
+
+
+# regenerate -------------------------------------------------------------------------------------------------------------------
+# Redraw a whole sprite with the sprite itself as the reference (PromptForge /api/regenerate: img2img, optional openpose hold),
+# cut the result out again, and keep it as a PREVIEW until the page saves it as a new sprite linked to the original.
+REGEN_DEFAULTS = {"denoise": 0.55, "pose": True}
+_regen = {}      # job id -> PNG bytes of the cut-out result
+
+
+def _multipart(fields, files):
+    boundary = "----sceneforge" + uuid.uuid4().hex
+    out = []
+    for k, v in fields.items():
+        out.append(("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n" % (boundary, k, v)).encode())
+    for k, (fn, data) in files.items():
+        out.append(("--%s\r\nContent-Disposition: form-data; name=\"%s\"; filename=\"%s\"\r\nContent-Type: image/png\r\n\r\n" % (boundary, k, fn)).encode())
+        out += [data, b"\r\n"]
+    out.append(("--%s--\r\n" % boundary).encode())
+    return b"".join(out), "multipart/form-data; boundary=" + boundary
+
+
+def regenerate_spec(params):
+    """Validated form -> the PromptForge fields. ValueError for a missing prompt."""
+    prompt = str(params.get("prompt") or "").strip()
+    if not prompt:
+        raise ValueError("describe the character: the prompt is what keeps the species and outfit")
+    try:
+        denoise = float(params.get("denoise", REGEN_DEFAULTS["denoise"]))
+    except (TypeError, ValueError):
+        raise ValueError("denoise must be a number")
+    return {"prompt": prompt, "negative": str(params.get("negative") or DEFAULT_NEGATIVE + ", " + SPRITE_NEGATIVE),
+            "denoise": round(min(0.9, max(0.3, denoise)), 2), "pose": "1" if params.get("pose", True) else "0",
+            "seed": int(params.get("seed") or -1), "model": params.get("model") or DEFAULT_MODEL}
+
+
+def start_regenerate(aid, params):
+    spec = regenerate_spec(params)
+    if not store.get_meta("sprites", aid):
+        raise KeyError(aid)
+    with open(store.asset_path("sprites", aid), "rb") as fh:
+        src = fh.read()
+    jid = uuid.uuid4().hex[:10]
+    j = {"id": jid, "kind": "regenerate", "sprite": aid, "status": "running", "stage": "sending to PromptForge", "error": None,
+         "params": spec, "started": int(time.time())}
+    with _lock:
+        _jobs[jid] = j
+
+    def go():
+        try:
+            body, ctype = _multipart(spec, {"image": (aid + ".png", src)})
+            req = urllib.request.Request(PF_URL + "/api/regenerate", data=body, headers={"Content-Type": ctype})
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    pf = json.loads(r.read())
+            except urllib.error.HTTPError as e:
+                raise RuntimeError(json.loads(e.read() or b"{}").get("error") or "PromptForge refused the request")
+            j["seed"] = pf.get("seed")
+            for _ in range(400):                      # ~20 min: a cold ComfyUI start is slow
+                time.sleep(3)
+                st = json.loads(_req(PF_URL, "/api/job/" + pf["job_id"], timeout=30))
+                j["stage"] = {"starting-comfyui": "starting ComfyUI / claiming the GPU", "queued": "queued in ComfyUI",
+                              "running": "generating"}.get(st.get("status"), st.get("status") or "waiting")
+                if st.get("status") == "error":
+                    raise RuntimeError(st.get("error") or "generation failed")
+                if st.get("status") == "done":
+                    break
+            else:
+                raise RuntimeError("timed out waiting for PromptForge")
+            j["stage"] = "cutting out"
+            with urllib.request.urlopen(PF_URL + "/api/regenerate/%s/result.png" % pf["job_id"], timeout=60) as r:
+                img = cut.load(r.read())
+            out = cut.keep_main_figure(cut.cut_out(img))
+            _regen[jid] = cut.to_png(out)
+            j["w"], j["h"] = out.size
+            j["stage"] = "ready"
+            j["status"] = "done"
+        except Exception as e:  # PromptForge/ComfyUI down, cut-out failure...
+            j["error"] = str(e) or e.__class__.__name__
+            j["status"] = "error"
+
+    threading.Thread(target=go, daemon=True).start()
+    return jid
+
+
+def regen_png(jid):
+    return _regen.get(jid)
 
 
 def job(jid):

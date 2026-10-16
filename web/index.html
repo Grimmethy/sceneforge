@@ -85,7 +85,20 @@
     <button id="edClean" title="Remove every separate blob except the main figure">Keep main figure</button>
     <button id="edRecut" title="Run the cut-out again from the original">Re-cut</button>
     <button id="edOrig" title="Undo all edits">Restore original</button>
+    <button id="edRegen" title="Redraw the whole character with this sprite as the reference (PromptForge, uses the GPU)">Regenerate…</button>
     <button id="edSave" class="primary">Save</button><button id="edClose">Close</button></div>
+  <div class="bar" id="edRegenBox" hidden style="flex-wrap:wrap;gap:8px;align-items:flex-start">
+    <label style="flex:1 1 320px">Describe the character (name the species and outfit: this is what keeps a pig a pig)
+      <textarea id="rgPrompt" rows="3" style="width:100%"></textarea></label>
+    <label>Change <input type="range" id="rgDenoise" min="0.3" max="0.9" step="0.05" value="0.55"> <span id="rgDnVal">0.55</span></label>
+    <label style="flex-direction:row;gap:4px;align-items:center" title="Extract the pose and hold it with a ControlNet"><input type="checkbox" id="rgPose" checked> hold pose</label>
+    <button id="rgGo" class="primary">Regenerate</button><span id="rgStatus" class="muted"></span>
+    <div id="rgOut" hidden style="flex:1 1 100%;display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">
+      <div class="checker" style="padding:4px"><img id="rgImg" style="max-height:340px;max-width:100%"></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><input id="rgName" placeholder="name for the new sprite">
+        <button id="rgSave" class="primary">Save as new sprite</button><button id="rgDiscard">Discard</button>
+        <span class="muted">The original is not touched. Low change keeps the look and fixes roughness; high change redraws more but can drift the species.</span></div></div>
+  </div>
   <div class="bar" id="edTools" style="flex-wrap:wrap;gap:6px">
     <b>Tool</b>
     <button data-tool="brush" class="primary" title="Round brush (Erase / Paint back above)">Brush</button>
@@ -103,4 +116,4 @@
   <div class="muted">Erase paints transparent; "Paint back" restores pixels from the original cut-out. Save writes the sprite.</div>
 </div></div>
 <script src="crowd.js"></script><script src="boxedit.js"></script><script src="tilt.js"></script><script src="app.js"></script><script src="split.js"></script>
-<script src="edtools-core.js"></script><script src="edtools.js"></script></body></html>
+<script src="edtools-core.js"></script><script src="edtools.js"></script><script src="regen.js"></script></body></html>
