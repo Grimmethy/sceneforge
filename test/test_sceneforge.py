@@ -105,5 +105,51 @@ class CutTest(unittest.TestCase):
         self.assertEqual(out.getpixel((40, 75)), (0, 0, 255))
 
 
+class SplitTest(unittest.TestCase):
+    """Splitting a multi-character image: per-box crops, PhotoCraft outlines trim a neighbour's leak."""
+
+    def setUp(self):
+        self.c = forge.app.test_client()
+        from core import split
+        self.split = split
+
+    def fake_cut(self, imgs):      # opaque everywhere: every crop "leaks" its neighbours
+        return [i.convert("RGBA") for i in imgs]
+
+    def test_boxes_are_clamped_and_tiny_ones_refused(self):
+        self.assertEqual(self.split.clamp_box((-10, -10, 50, 50), (100, 100)), (0, 0, 40, 40))
+        with self.assertRaises(ValueError):
+            self.split.clamp_box((10, 10, 3, 50), (100, 100))
+
+    def test_neighbour_outline_is_subtracted(self):
+        import numpy as np
+        from unittest import mock
+        img = Image.new("RGB", (100, 40), (50, 50, 50))
+        m0, m1 = np.zeros((40, 100), bool), np.zeros((40, 100), bool)
+        m0[:, :40] = True
+        m1[:, 45:] = True
+        with mock.patch.object(cut, "cut_out_many", self.fake_cut), \
+                mock.patch.object(self.split, "cli_path", return_value="x"), \
+                mock.patch.object(self.split, "object_mask", side_effect=[m0, m1]):
+            sprites, used = self.split.split_characters(img, [(0, 0, 50, 40), (50, 0, 50, 40)])
+        self.assertTrue(used)
+        self.assertGreater(sprites[0].width, 30)
+        self.assertLess(sprites[0].width, 45)                # the padded crop reached to x=54; the neighbour's outline (from 45) is cut off
+
+    def test_split_route_saves_one_sprite_per_box(self):
+        from unittest import mock
+        with mock.patch.object(cut, "cut_out_many", self.fake_cut), mock.patch.object(self.split, "cli_path", return_value=None):
+            r = self.c.post("/api/sprites/split?name=crowd&boxes=[[0,0,40,80],[60,0,40,80]]", data=png((9, 9, 9), (100, 80)))
+        self.assertEqual(r.status_code, 200)
+        j = r.get_json()
+        self.assertEqual([m["name"] for m in j["sprites"]], ["crowd-1", "crowd-2"])
+        self.assertFalse(j["photocraft"])
+        self.assertEqual(self.c.get("/api/sprites/%s/image" % j["sprites"][1]["id"]).status_code, 200)
+
+    def test_split_route_rejects_a_bad_box(self):
+        r = self.c.post("/api/sprites/split?boxes=[[0,0,2,2]]", data=png((9, 9, 9), (100, 80)))
+        self.assertEqual(r.status_code, 400)
+
+
 if __name__ == "__main__":
     unittest.main()

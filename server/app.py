@@ -6,6 +6,7 @@ and is embedded as an <iframe> in the agent-manager dashboard (Forges group).
 """
 
 import io
+import json
 import math
 import os
 import re
@@ -15,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from flask import Flask, jsonify, request, send_file, send_from_directory  # noqa: E402
 
-from core import arrange, cut, gen, poses, store  # noqa: E402
+from core import arrange, cut, gen, poses, split, store  # noqa: E402
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(_HERE)
@@ -39,6 +40,8 @@ INFO = {
         {"method": "GET", "path": "/api/backgrounds | /api/sprites", "desc": "asset library"},
         {"method": "POST", "path": "/api/backgrounds|sprites/generate", "desc": "PromptForge job -> {job_id}"},
         {"method": "POST", "path": "/api/backgrounds|sprites/upload?name=", "desc": "raw image body (sprites: ?cutout=1 to cut out)"},
+        {"method": "POST", "path": "/api/sprites/detect", "desc": "image body -> boxes of the separate figures in it"},
+        {"method": "POST", "path": "/api/sprites/split?boxes=[[x,y,w,h]..]&name=", "desc": "image with several characters -> one cut-out sprite per box (rembg, overlaps trimmed with PhotoCraft object outlines when its CLI is installed)"},
         {"method": "PUT", "path": "/api/sprites/<id>/image", "desc": "replace a sprite with an edited PNG (eraser)"},
         {"method": "POST", "path": "/api/sprites/<id>/clean|recut|restore", "desc": "keep main figure / re-run cut-out / undo manual edits"},
         {"method": "GET", "path": "/api/jobs/<id>", "desc": "generation job progress"},
@@ -215,6 +218,34 @@ def asset_upload(kind):
             png = cut.to_png(img.convert("RGBA"))
         m = store.save_asset(kind, png, name, {"source": "upload"}, orig_bytes=png)
     return jsonify(m)
+
+
+@app.route("/api/sprites/detect", methods=["POST"])
+def sprites_detect():
+    """Boxes for the separate figures in an image, for the split panel to start from."""
+    img = _body_image()
+    return jsonify({"size": list(img.size), "boxes": split.detect_boxes(img)})
+
+
+@app.route("/api/sprites/split", methods=["POST"])
+def sprites_split():
+    """One image with several characters -> one cut-out sprite per box (?boxes=[[x,y,w,h],...])."""
+    img = _body_image()
+    try:
+        boxes = json.loads(request.args.get("boxes") or "[]")
+        if not boxes:
+            boxes = split.detect_boxes(img)
+        if not boxes or len(boxes) > 12:
+            return jsonify({"error": "give 1 to 12 boxes"}), 400
+        sprites, used = split.split_characters(img, boxes, request.args.get("photocraft", "1") != "0")
+    except (ValueError, TypeError) as e:
+        return jsonify({"error": str(e)}), 400
+    base = request.args.get("name") or "split"
+    metas = []
+    for n, sp in enumerate(sprites, 1):
+        png = cut.to_png(sp)
+        metas.append(store.save_asset("sprites", png, "%s-%d" % (base, n), {"source": "split", "photocraft": used}, orig_bytes=png))
+    return jsonify({"sprites": metas, "photocraft": used})
 
 
 @app.route("/api/sprites/<aid>/image", methods=["PUT"])
