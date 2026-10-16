@@ -87,3 +87,14 @@ I pressed Regenerate in four tabs within seconds while ComfyUI was cold. Job 1 s
 
 ## F22 The GPU rule broke again mid-run [infra]
 The pipeline's resident 27B (18.7 GB) was back on the card during the regeneration; ComfyUI had 3.8 GB, so the first image took 430 s (about 45 s on a clear card). The owner saw the worker tab "idle on Qwen" while no image was being made. I evicted it with `ollama stop` (nothing of the pipeline's was in flight). The PromptForge GPU session says it evicts the pipeline's model but the pipeline loads it back during the session. Same failure as the earlier cold-start failures.
+
+## Status after the first fix pass (branch ui-phone-pass-1)
+Fixed and checked in a real browser at 375px: F1 (Scenes stacks to one column, nav and header wrap, no sideways scroll), F2 (a
+Generate / Split an image / Library bar at the top of Sprites), F3 (the split canvas scrolls into view when a file is loaded),
+F4 (a Zoom/Fit button), F5 (pointer events plus an "Edit boxes" switch on touch devices; a finger drag scrolls the page unless it is
+on, and a finger has a 24px grab distance), F6 (status copy), F7 (two-column preview, "N of M selected", Save bar pinned to the bottom),
+F10 (a "saved" toast with Show, a "new" tag and ring on fresh sprites, a library name filter), F13 (card borders and a separate
+caption band), F17 (openEditor loads the library if it is empty). Also: the generate form no longer overflows at phone width, and
+errors now show in the header status line and the split status in red instead of alert() (alerts froze the browser twice).
+Still open (pass 2): F8 default names, F9/F20 show the sprite beside its suggestion, F12 editor toolbar, F14 wait-state text, F16
+persist a pending suggestion.

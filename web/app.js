@@ -14,8 +14,17 @@ async function api(path, body, method) {
   if (!r.ok) throw new Error((j && j.error) || r.statusText || 'HTTP ' + r.status);
   return j;
 }
-const say = t => { $('status').textContent = t || ''; };
-const fail = e => { say(''); alert(e.message || e); };
+const say = t => { const s = $('status'); s.textContent = t || ''; s.className = 'muted'; };
+// Errors show in the header status line, not in alert(): a modal alert hides behind the page on a phone and blocks all automation.
+const fail = e => { const s = $('status'); s.textContent = '\u26a0 ' + (e.message || e); s.className = 'err'; };
+// A short message at the bottom of the screen with one optional action ("4 sprites saved" / Show).
+let toastTimer = null;
+function toast(msg, label, fn) {
+  $('toastMsg').textContent = msg; $('toastGo').hidden = !fn; $('toastGo').textContent = label || 'Show'; $('toast').hidden = false;
+  $('toastGo').onclick = () => { $('toast').hidden = true; if (fn) fn(); };
+  $('toastX').onclick = () => { $('toast').hidden = true; };
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 12000);
+}
 
 const S = {arr: {radius: 20, depth: 40, facing: 'none'}, opts: null, backgrounds: [], sprites: [], scene: null, sel: null, dirty: false, imgs: {}, boxes: {}};
 
@@ -37,10 +46,13 @@ function renderAssets() {
   $('spPick').innerHTML = S.sprites.map(s => `<div class="thumb checker" data-sp="${esc(s.id)}" title="${esc(s.name)}"><img loading="lazy" src="${imgUrl('sprites', s.id, s.created)}"><span>${esc(s.name)}</span></div>`).join('') || '<span class="muted">No sprites yet: make one in Sprites.</span>';
   document.querySelectorAll('[data-bg]').forEach(el => el.onclick = () => { if (!S.scene) return; S.scene.background = {id: el.dataset.bg}; touch(); renderAssets(); draw(); });
   document.querySelectorAll('[data-sp]').forEach(el => el.onclick = () => addLayer(el.dataset.sp));
-  const card = (kind, a) => `<div class="card2 ${kind === 'backgrounds' ? 'bgc' : ''}"><div class="pic ${kind === 'sprites' ? 'checker' : ''}"><img loading="lazy" src="${imgUrl(kind, a.id, a.edited ? Date.now() : a.created)}"></div>
-    <div class="meta"><b>${esc(a.name)}</b><div class="muted">${esc(a.source || '')}${a.edited ? ' · edited' : ''}${a.seed != null ? ' · seed ' + a.seed : ''}</div>
+  const isNew = a => a.created && Date.now() / 1000 - a.created < 1800;      // made in the last half hour
+  const card = (kind, a) => `<div class="card2 ${kind === 'backgrounds' ? 'bgc' : ''} ${S.fresh && S.fresh.has(a.id) ? 'fresh' : ''}" data-card="${esc(a.id)}"><div class="pic ${kind === 'sprites' ? 'checker' : ''}"><img loading="lazy" src="${imgUrl(kind, a.id, a.edited ? Date.now() : a.created)}"></div>
+    <div class="meta"><b>${esc(a.name)}</b>${isNew(a) ? ' <span class="chip new">new</span>' : ''}<div class="muted">${esc(a.source || '')}${a.edited ? ' · edited' : ''}${a.seed != null ? ' · seed ' + a.seed : ''}</div>
     <div class="bar" style="margin:4px 0 0">${kind === 'sprites' ? `<button class="small" data-edit="${esc(a.id)}">Edit</button>` : ''}<button class="small" data-ren="${kind}:${esc(a.id)}">Rename</button><button class="small" data-del="${kind}:${esc(a.id)}">Delete</button></div></div></div>`;
-  $('spCards').innerHTML = S.sprites.map(a => card('sprites', a)).join('') || '<p class="muted">No sprites yet.</p>';
+  const q = ($('spFilter').value || '').trim().toLowerCase();
+  const shown = q ? S.sprites.filter(a => (a.name || '').toLowerCase().includes(q)) : S.sprites;
+  $('spCards').innerHTML = shown.map(a => card('sprites', a)).join('') || `<p class="muted">${q ? 'No sprite name contains "' + esc(q) + '".' : 'No sprites yet.'}</p>`;
   $('bgCards').innerHTML = S.backgrounds.map(a => card('backgrounds', a)).join('') || '<p class="muted">No backdrops yet.</p>';
   document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openEditor(b.dataset.edit));
   document.querySelectorAll('[data-ren]').forEach(b => b.onclick = async () => {
@@ -53,6 +65,20 @@ function renderAssets() {
     if (!confirm('Delete this ' + k.slice(0, -1) + '? Scenes that use it will skip it.')) return;
     try { await api(`/api/${k}/${id}`, undefined, 'DELETE'); delete S.imgs[k + id]; await loadAssets(); draw(); } catch (e) { fail(e); }
   });
+}
+
+// ---- sprites tab: section bar + library filter ----------------------------------------------
+document.querySelectorAll('#spNav [data-go]').forEach(b => b.onclick = () => {
+  const t = $(b.dataset.go); if (t.tagName === 'DETAILS') t.open = true;
+  t.scrollIntoView({behavior: 'smooth', block: 'start'});
+});
+$('spFilter').oninput = () => renderAssets();
+// Scroll to the first of some just-saved sprites and ring it, so "saved" is something you can see.
+function showFresh(ids) {
+  S.fresh = new Set(ids); renderAssets();
+  if ($('spFilter').value) { $('spFilter').value = ''; renderAssets(); }
+  const el = document.querySelector(`[data-card="${CSS.escape(ids[0])}"]`);
+  if (el) el.scrollIntoView({behavior: 'smooth', block: 'center'});
 }
 
 // ---- generate / upload ----------------------------------------------------------------------
@@ -318,7 +344,10 @@ const ed = {id: null, mode: 'erase', down: false, orig: null};
 const edC = $('edCanvas'), edX = edC.getContext('2d');
 const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
 async function openEditor(id) {
-  ed.id = id; const m = S.sprites.find(s => s.id === id); $('edName').textContent = m.name;
+  let m = S.sprites.find(s => s.id === id);
+  if (!m) { await loadAssets(); m = S.sprites.find(s => s.id === id); }      // opened before the library had loaded
+  if (!m) { fail('that sprite is no longer in the library'); return; }
+  ed.id = id; $('edName').textContent = m.name;
   try {
     const [cur, orig] = await Promise.all([loadImg(`/api/sprites/${id}/image?v=${Date.now()}`), loadImg(`/api/sprites/${id}/image?orig=1&v=${Date.now()}`).catch(() => null)]);
     edC.width = cur.naturalWidth; edC.height = cur.naturalHeight; edX.clearRect(0, 0, edC.width, edC.height); edX.drawImage(cur, 0, 0); ed.orig = orig;
