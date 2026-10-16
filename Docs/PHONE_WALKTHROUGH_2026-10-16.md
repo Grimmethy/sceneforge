@@ -98,3 +98,15 @@ caption band), F17 (openEditor loads the library if it is empty). Also: the gene
 errors now show in the header status line and the split status in red instead of alert() (alerts froze the browser twice).
 Still open (pass 2): F8 default names, F9/F20 show the sprite beside its suggestion, F12 editor toolbar, F14 wait-state text, F16
 persist a pending suggestion.
+
+## Status after the second fix pass (branch ui-phone-pass-2)
+Fixed and checked in a real browser at 375px (against a fake CharacterForge for the suggestion states): F12 (the editor opens with
+title, Save, Close and Regenerate on the first row, the tools as one scrolling row, and the whole sprite on screen; the Regenerate
+panel sits below the sprite and scrolls into view when opened), F14 (the suggestion shows how long it has waited, and after 90 s on
+one step says what to check: Agent Manager running, the two CharacterForge sources ticked in the Job List), F16 (the request id is
+kept in localStorage per sprite for 24 h: closing the editor, switching sprites or reloading no longer loses it, and reopening the
+panel resumes it), F9/F20 (the sprite thumbnail sits next to the suggestion with a "What it saw" box holding the description, so a
+wrong description like "rabbit" is visible at once), F8 (preview cards carry the same colour and "box N" tag as the box on the canvas,
+so you can tell which card is which). Also: switching to another sprite's editor now resets the panel (nothing typed for the previous
+sprite leaks into the next). The card colours (F8) were only checked as logic, not rendered in the browser. All 22 friction items now
+have a fix or a filed follow-up.

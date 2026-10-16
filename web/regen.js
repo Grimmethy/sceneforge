@@ -6,32 +6,61 @@
   const box = $('edRegenBox');
   const showOut = on => { $('rgOut').hidden = !on; $('rgOut').style.display = on ? 'flex' : 'none'; };
   $('rgDenoise').oninput = () => { $('rgDnVal').textContent = (+$('rgDenoise').value).toFixed(2); };
+  // A suggestion takes minutes (it runs through Agent Manager), so its CharacterForge request id is kept in localStorage per
+  // sprite: closing the editor, locking the phone or reloading no longer orphans it; reopening the panel picks it back up.
+  const KEEP_MS = 24 * 3600 * 1000;
+  const stash = {
+    get(id) { try { const v = JSON.parse(localStorage.getItem('sf-suggest-' + id)); return v && Date.now() - v.at < KEEP_MS ? v : null; } catch (e) { return null; } },
+    set(id, v) { try { localStorage.setItem('sf-suggest-' + id, JSON.stringify(v)); } catch (e) { /* storage blocked: it still works for this visit */ } },
+  };
+  let watching = 0;                                   // token: a newer watch (or another sprite) cancels an older loop
+  const minutes = ms => ms < 90000 ? Math.max(1, Math.round(ms / 1000)) + ' s' : Math.round(ms / 60000) + ' min';
+  async function watchSuggest(spriteId, reqId, startedAt, resumed) {
+    const mine = ++watching, info = $('rgSuggestInfo'); $('rgSuggest').disabled = true;
+    let waitedStatus = '', since = Date.now();
+    try {
+      for (;;) {
+        if (mine !== watching || ed.id !== spriteId) return;          // another sprite or a newer suggestion took over; the stash keeps this one
+        const st = await api('/api/suggest/' + reqId);
+        if (st.status === 'error') throw new Error(st.error || 'failed');
+        if (st.status === 'done') {
+          const p = st.proposal;
+          if (!$('rgPrompt').value.trim() || !resumed) { $('rgPrompt').value = p.prompt; $('rgNeg').value = p.negative || ''; }
+          info.textContent = (resumed ? 'Earlier suggestion: ' : '') + (p.match ? `Looks like ${p.name} (${Math.round(p.confidence * 100)}%): ` : 'No existing character matches. ') + (p.reason || '') + (p.outfit ? ` Outfit: ${p.outfit}.` : '');
+          if (st.description) { $('rgSawText').textContent = st.description; $('rgSaw').hidden = false; }
+          return;
+        }
+        if (st.status !== waitedStatus) { waitedStatus = st.status; since = Date.now(); }
+        const age = minutes(Date.now() - startedAt), stuck = Date.now() - since > (window.SF_STUCK_MS || 90000);
+        info.textContent = (st.status === 'writing' ? 'It has described the sprite; writing the prompt' : 'Agent Manager is looking at the sprite') + ` (waiting ${age})…`
+          + (stuck ? ' Still on this step. If it never moves, check that Agent Manager is running and that character_sprite_describe and character_regen_prompt are ticked in its Job List.' : '');
+        if (st.description) { $('rgSawText').textContent = st.description; $('rgSaw').hidden = false; }   // the description shows up as soon as step 1 is done
+        await sleep(5000);
+      }
+    } catch (e) { if (mine === watching) info.textContent = 'suggest failed: ' + (e.message || e); }
+    finally { if (mine === watching) $('rgSuggest').disabled = false; }
+  }
   $('edRegen').onclick = () => {
     box.hidden = !box.hidden;
     if (box.hidden) return;
     const m = S.sprites.find(s => s.id === ed.id) || {};
     if (!$('rgPrompt').value) $('rgPrompt').value = m.prompt || (m.params && m.params.character) || '';
     showOut(false); $('rgStatus').textContent = ''; job = null;
+    $('rgSrc').src = `/api/sprites/${ed.id}/image?v=${Date.now()}`;    // the picture the suggestion is about, next to what it says
+    $('rgSaw').hidden = true; $('rgSuggestInfo').textContent = '';
+    const k = stash.get(ed.id);
+    if (k) watchSuggest(ed.id, k.id, k.at, true);                       // pick up a suggestion started earlier
+    box.scrollIntoView({behavior: 'smooth', block: 'start'});
   };
   // Suggest: CharacterForge -> Agent Manager (vision model describes the sprite, writer model writes the prompt and matches a
-  // character). Slow (model swaps), so it only fills the prompt box; nothing runs until Regenerate is pressed.
+  // character). Slow, so it only fills the prompt box; nothing runs until Regenerate is pressed.
   $('rgSuggest').onclick = async () => {
-    const info = $('rgSuggestInfo'); $('rgSuggest').disabled = true; info.textContent = 'sending to CharacterForge…';
+    const info = $('rgSuggestInfo'); $('rgSuggest').disabled = true; info.textContent = 'sending to CharacterForge…'; $('rgSaw').hidden = true;
     try {
       const {id} = await api(`/api/sprites/${ed.id}/suggest`, {hint: ''});
-      for (;;) {
-        const st = await api('/api/suggest/' + id);
-        if (st.status === 'error') throw new Error(st.error || 'failed');
-        if (st.status === 'done') {
-          const p = st.proposal; $('rgNeg').value = p.negative || '';
-          $('rgPrompt').value = p.prompt;
-          info.textContent = (p.match ? `Looks like ${p.name} (${Math.round(p.confidence * 100)}%): ` : 'No existing character matches. ') + (p.reason || '') + (p.outfit ? ` Outfit: ${p.outfit}.` : '');
-          return;
-        }
-        info.textContent = st.status === 'writing' ? 'described; writing the prompt (Agent Manager)…' : 'Agent Manager is looking at the sprite…';
-        await sleep(5000);
-      }
-    } catch (e) { info.textContent = 'suggest failed: ' + (e.message || e); } finally { $('rgSuggest').disabled = false; }
+      const at = Date.now(); stash.set(ed.id, {id, at});
+      await watchSuggest(ed.id, id, at, false);
+    } catch (e) { info.textContent = 'suggest failed: ' + (e.message || e); $('rgSuggest').disabled = false; }
   };
   $('rgGo').onclick = async () => {
     $('rgGo').disabled = true; showOut(false); job = null;
@@ -58,4 +87,12 @@
     } catch (e) { $('rgStatus').textContent = 'save failed: ' + (e.message || e); }
   };
   $('rgDiscard').onclick = () => { showOut(false); job = null; $('rgStatus').textContent = ''; };
+  // Each sprite starts with a closed, empty panel: nothing typed or suggested for the previous sprite may leak into the next one.
+  const openEd = openEditor;
+  openEditor = async id => {
+    await openEd(id);
+    watching++; box.hidden = true; showOut(false); job = null;
+    for (const f of ['rgPrompt', 'rgNeg']) $(f).value = '';
+    $('rgSuggestInfo').textContent = ''; $('rgStatus').textContent = ''; $('rgSaw').hidden = true; $('rgSuggest').disabled = false;
+  };
 })();
