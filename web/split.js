@@ -26,7 +26,7 @@ function splitDraw() {
 function splitLoad(file) {
   const img = new Image();
   img.onload = () => {
-    SP.img = img; SP.file = file; SP.boxes = []; SP.sel = -1; SP.drag = null; SP.partOf = null;
+    spClearPreview(); SP.img = img; SP.file = file; SP.boxes = []; SP.sel = -1; SP.drag = null; SP.partOf = null;
     SP.scale = Math.min(1, 1100 / img.naturalWidth);
     const cv = spCv(); cv.width = Math.round(img.naturalWidth * SP.scale); cv.height = Math.round(img.naturalHeight * SP.scale); cv.style.display = 'block';
     $('splitAuto').disabled = false; splitDraw();
@@ -61,13 +61,34 @@ $('splitAuto').onclick = async () => {
   try { SP.boxes = (await api('/api/sprites/detect', SP.file)).boxes.map((b, i) => b.slice(0, 4).concat([i + 1])); SP.partOf = null; SP.sel = -1; $('splitStatus').textContent = SP.boxes.length + ' found, adjust if needed'; splitDraw(); }
   catch (e) { $('splitStatus').textContent = ''; alert(e.message); }
 };
+// Preview: the server cuts the characters out and returns them WITHOUT saving; Save uploads the ones left ticked.
+const spClearPreview = () => { SP.preview = null; $('splitPreview').hidden = true; $('splitPrevCards').innerHTML = ''; $('splitSaveStatus').textContent = ''; };
 $('splitGo').onclick = async () => {
-  $('splitStatus').textContent = 'cutting ' + new Set(SP.boxes.map(b => b[4])).size + ' characters…'; $('splitGo').disabled = true;
+  $('splitStatus').textContent = 'cutting ' + new Set(SP.boxes.map(b => b[4])).size + ' characters (a minute or two)…'; $('splitGo').disabled = true; spClearPreview();
   const name = encodeURIComponent(SP.file.name.replace(/\.[^.]+$/, ''));
   try {
-    const r = await api(`/api/sprites/split?name=${name}&photocraft=${$('splitPc').checked ? 1 : 0}&boxes=${encodeURIComponent(JSON.stringify(SP.boxes))}`, SP.file);
-    $('splitStatus').textContent = r.sprites.length + ' sprites saved' + (r.photocraft ? ' (overlaps trimmed)' : '');
-    if (typeof loadAssets === 'function') await loadAssets();
+    const r = await api(`/api/sprites/split?preview=1&name=${name}&photocraft=${$('splitPc').checked ? 1 : 0}&boxes=${encodeURIComponent(JSON.stringify(SP.boxes))}`, SP.file);
+    SP.preview = r.sprites;
+    $('splitPrevCards').innerHTML = r.sprites.map((s, i) => `<div class="card2"><div class="pic checker"><img alt="${esc(s.name)}" src="${s.png}"></div>
+      <div class="bar"><input type="checkbox" class="spKeep" data-i="${i}" checked title="Save this one"><input type="text" class="spName" data-i="${i}" value="${esc(s.name)}" style="flex:1;min-width:0"></div>
+      <div class="muted">${s.w} x ${s.h}</div></div>`).join('');
+    $('splitPreview').hidden = false; $('splitPreview').scrollIntoView({block: 'nearest'});
+    $('splitStatus').textContent = r.sprites.length + ' cut out' + (r.photocraft ? ' (overlaps trimmed)' : '') + '. Adjust the boxes and preview again, or save.';
   } catch (e) { $('splitStatus').textContent = ''; alert(e.message); }
   splitDraw();
+};
+$('splitDiscard').onclick = spClearPreview;
+$('splitSave').onclick = async () => {
+  const keep = [...document.querySelectorAll('.spKeep')].filter(c => c.checked).map(c => +c.dataset.i);
+  if (!keep.length) { $('splitSaveStatus').textContent = 'tick at least one'; return; }
+  $('splitSave').disabled = true; $('splitSaveStatus').textContent = 'saving…';
+  try {
+    for (const i of keep) {
+      const name = document.querySelector(`.spName[data-i="${i}"]`).value.trim() || SP.preview[i].name;
+      await api(`/api/sprites/upload?name=${encodeURIComponent(name)}`, await (await fetch(SP.preview[i].png)).blob());
+    }
+    if (typeof loadAssets === 'function') await loadAssets();
+    spClearPreview(); $('splitStatus').textContent = keep.length + ' sprite' + (keep.length > 1 ? 's' : '') + ' saved to the library';
+  } catch (e) { $('splitSaveStatus').textContent = ''; alert(e.message); }
+  $('splitSave').disabled = false;
 };
