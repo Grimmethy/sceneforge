@@ -118,6 +118,17 @@ def options():
                         "checkpoints": [], "poses": poses.names() + ["none"]}), 200   # the real pose library, not a copy that goes stale
 
 
+@app.route("/api/locations/<path:name>")
+def location(name):
+    """A saved scene template (PromptForge Setting entry) -> its text, for the Backdrops form's template picker."""
+    try:
+        return jsonify({"name": name, "text": gen.location_text(name)})
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 404
+    except Exception as e:
+        return jsonify({"error": "PromptForge is not reachable (%s)" % (e,)}), 502
+
+
 # assets -----------------------------------------------------------------------------------------
 
 def _kind(kind):

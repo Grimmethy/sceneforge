@@ -36,6 +36,17 @@ class AppTest(unittest.TestCase):
         self.assertEqual(self.c.delete("/api/sprites/%s" % s["id"]).status_code, 200)
         self.assertNotIn(s["id"], [a["id"] for a in self.c.get("/api/sprites").get_json()])
 
+    def test_saved_scene_template_text_for_the_backdrop_form(self):
+        import json as _json
+        from unittest import mock
+        from core import gen
+        with mock.patch.object(gen, "_req", return_value=_json.dumps({"value": " a classroom, desks "}).encode()) as req:
+            r = self.c.get("/api/locations/high school classroom")
+        self.assertEqual(r.get_json(), {"name": "high school classroom", "text": "a classroom, desks"})
+        self.assertEqual(req.call_args[0][2], {"action": "get", "target": "backgrounds", "key": "high school classroom"})
+        with mock.patch.object(gen, "_req", return_value=_json.dumps({"value": ""}).encode()):
+            self.assertEqual(self.c.get("/api/locations/nope").status_code, 404)
+
     def test_rejects_bad_input(self):
         self.assertEqual(self.c.post("/api/backgrounds/upload", data=b"not an image").status_code, 400)
         self.assertEqual(self.c.get("/api/bogus").status_code, 404)

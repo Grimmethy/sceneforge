@@ -44,6 +44,16 @@ def pf_options():
             "locations": [b for b in d.get("backgrounds", []) if b != "none"]}
 
 
+def location_text(name):
+    """The saved PromptForge scene template (a Setting entry) called `name`, as the text the Backdrops form
+    fills in. ValueError when it does not exist, so the route answers 404 instead of generating from nothing."""
+    d = json.loads(_req(PF_URL, "/api/entry", {"action": "get", "target": "backgrounds", "key": name}, timeout=15))
+    text = (d.get("value") or "").strip()
+    if not text:
+        raise ValueError("no saved scene template called %r" % (name,))
+    return text
+
+
 def _outfit(name):
     try:
         d = json.loads(_req(CF_URL, "/api/characters/" + name, timeout=10)).get("default_outfit")

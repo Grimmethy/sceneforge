@@ -77,6 +77,12 @@ $('spGo').onclick = () => {
   if (crowd.length) params.variants = crowd; else params.batch = +$('spBatch').value || 1;
   generate('sprites', params, $('spGo'), $('spStatus'));
 };
+$('bgLoc').onchange = async () => {      // pick a saved scene template -> its text fills the box (still editable before generating)
+  const name = $('bgLoc').value;
+  if (!name) return;
+  try { $('bgText').value = (await api('/api/locations/' + encodeURIComponent(name))).text; }
+  catch (e) { $('bgStatus').textContent = 'Could not load that template: ' + e.message; }
+};
 $('bgGo').onclick = () => generate('backgrounds', {text: $('bgText').value, style: $('bgStyle').value, seed: $('bgSeed').value, batch: +$('bgBatch').value || 1}, $('bgGo'), $('bgStatus'));
 async function upload(kind, files, cutout) {
   say('uploading…');
@@ -94,6 +100,7 @@ function fillForms() {
   $('spPose').innerHTML = opt(o.poses);
   const styles = opt(o.styles.filter(s => s !== 'none'));
   $('spStyle').innerHTML = styles; $('bgStyle').innerHTML = styles;
+  $('bgLoc').innerHTML = '<option value="">(none: describe it below)</option>' + (o.locations || []).map(n => `<option>${esc(n)}</option>`).join('');
   $('spStyle').value = $('bgStyle').value = o.styles.includes('watercolor') ? 'watercolor' : o.styles[0];
   const conds = () => { const c = o.characters.find(x => x.name === $('spChar').value); $('spCond').innerHTML = '<option value="">(base)</option>' + opt(c ? c.conditions : []); };
   $('spChar').onchange = conds; conds();
