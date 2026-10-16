@@ -13,10 +13,31 @@
     if (!$('rgPrompt').value) $('rgPrompt').value = m.prompt || (m.params && m.params.character) || '';
     showOut(false); $('rgStatus').textContent = ''; job = null;
   };
+  let suggestNeg = '';
+  // Suggest: CharacterForge -> Agent Manager (vision model describes the sprite, writer model writes the prompt and matches a
+  // character). Slow (model swaps), so it only fills the prompt box; nothing runs until Regenerate is pressed.
+  $('rgSuggest').onclick = async () => {
+    const info = $('rgSuggestInfo'); $('rgSuggest').disabled = true; info.textContent = 'sending to CharacterForge…';
+    try {
+      const {id} = await api(`/api/sprites/${ed.id}/suggest`, {hint: ''});
+      for (;;) {
+        const st = await api('/api/suggest/' + id);
+        if (st.status === 'error') throw new Error(st.error || 'failed');
+        if (st.status === 'done') {
+          const p = st.proposal; suggestNeg = p.negative || '';
+          $('rgPrompt').value = p.prompt;
+          info.textContent = (p.match ? `Looks like ${p.name} (${Math.round(p.confidence * 100)}%): ` : 'No existing character matches. ') + (p.reason || '') + (p.outfit ? ` Outfit: ${p.outfit}.` : '');
+          return;
+        }
+        info.textContent = st.status === 'writing' ? 'described; writing the prompt (Agent Manager)…' : 'Agent Manager is looking at the sprite…';
+        await sleep(5000);
+      }
+    } catch (e) { info.textContent = 'suggest failed: ' + (e.message || e); } finally { $('rgSuggest').disabled = false; }
+  };
   $('rgGo').onclick = async () => {
     $('rgGo').disabled = true; showOut(false); job = null;
     try {
-      const {job_id} = await api(`/api/sprites/${ed.id}/regenerate`, {prompt: $('rgPrompt').value, denoise: +$('rgDenoise').value, pose: $('rgPose').checked});
+      const {job_id} = await api(`/api/sprites/${ed.id}/regenerate`, {prompt: $('rgPrompt').value, negative: suggestNeg, denoise: +$('rgDenoise').value, pose: $('rgPose').checked});
       for (;;) {
         const j = await api('/api/jobs/' + job_id);
         $('rgStatus').textContent = j.status === 'running' ? j.stage + '…' : '';

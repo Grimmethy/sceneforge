@@ -336,5 +336,74 @@ class RegenerateTest(unittest.TestCase):
         self.assertTrue(j["error"])
 
 
+class SuggestTest(unittest.TestCase):
+    """Suggest prompt: the sprite goes to CharacterForge (fake here) flattened onto grey, status is proxied."""
+
+    def setUp(self):
+        import http.server
+        import threading
+        from core import gen
+        self.gen, self.seen = gen, {}
+        test = self
+
+        class CF(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _send(self, code, body):
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_POST(self):
+                test.seen["path"] = self.path
+                test.seen["body"] = self.rfile.read(int(self.headers["Content-Length"]))
+                self._send(200, b'{"id":"r1"}')
+
+            def do_GET(self):
+                if self.path.endswith("/r1"):
+                    self._send(200, b'{"id":"r1","status":"done","proposal":{"prompt":"pig, coat"}}')
+                else:
+                    self._send(404, b'{"error":"unknown request"}')
+
+        self.srv = http.server.HTTPServer(("127.0.0.1", 0), CF)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.old = gen.CF_URL
+        gen.CF_URL = "http://127.0.0.1:%d" % self.srv.server_port
+        self.c = forge.app.test_client()
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.gen.CF_URL = self.old
+
+    def test_sprite_is_flattened_and_sent_with_its_name(self):
+        s = self.c.post("/api/sprites/upload?name=Pig", data=png((200, 0, 0, 0), (40, 100), "RGBA")).get_json()
+        r = self.c.post("/api/sprites/%s/suggest" % s["id"], json={"hint": "keep the pot"})
+        self.assertEqual(r.get_json(), {"id": "r1"})
+        self.assertIn("hint=keep+the+pot", self.seen["path"])
+        self.assertIn("name=Pig", self.seen["path"])
+        sent = Image.open(io.BytesIO(self.seen["body"]))
+        self.assertEqual(sent.mode, "RGB")                              # transparency flattened for the vision model
+        self.assertEqual(sent.getpixel((5, 5)), (200, 200, 200))
+        self.assertEqual(self.c.post("/api/sprites/nope/suggest", json={}).status_code, 404)
+
+    def test_status_is_proxied_and_unknown_is_404(self):
+        self.assertEqual(self.c.get("/api/suggest/r1").get_json()["proposal"]["prompt"], "pig, coat")
+        self.assertEqual(self.c.get("/api/suggest/zzz").status_code, 404)
+
+    def test_characterforge_down_is_a_clear_503(self):
+        s = self.c.post("/api/sprites/upload?name=Pig", data=png((200, 0, 0, 255), (40, 100), "RGBA")).get_json()
+        self.gen.CF_URL = "http://127.0.0.1:1"
+        r = self.c.post("/api/sprites/%s/suggest" % s["id"], json={})
+        self.assertEqual(r.status_code, 503)
+        self.assertIn("CharacterForge", r.get_json()["error"])
+
+    def test_negative_from_a_suggestion_is_kept_with_the_defaults(self):
+        spec = self.gen.regenerate_spec({"prompt": "pig", "negative": "extra tail"})
+        self.assertTrue(spec["negative"].startswith("extra tail, "))
+        self.assertIn("nsfw", spec["negative"])
+
+
 if __name__ == "__main__":
     unittest.main()

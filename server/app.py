@@ -44,6 +44,7 @@ INFO = {
         {"method": "POST", "path": "/api/sprites/split?boxes=[[x,y,w,h(,character)]..]&name=", "desc": "image with several characters -> one cut-out sprite per character; boxes sharing a character number are parts of it and extra parts claim their pixels (rembg, overlaps trimmed with PhotoCraft object outlines when its CLI is installed)"},
         {"method": "PUT", "path": "/api/sprites/<id>/image", "desc": "replace a sprite with an edited PNG (eraser)"},
         {"method": "POST", "path": "/api/sprites/<id>/regenerate", "desc": "{prompt, denoise 0.3-0.9 (0.55), pose (hold the pose with OpenPose)} -> {job_id}: redraw the whole sprite through PromptForge img2img with the sprite as the reference, then cut it out; /api/jobs/<id> reports the stage, /api/regenerate/<job>/image previews it, POST /api/regenerate/<job>/save {name} keeps it as a NEW sprite (meta.parent = the original)"},
+        {"method": "POST", "path": "/api/sprites/<id>/suggest", "desc": "{hint?} -> {id}: CharacterForge has Agent Manager describe the sprite (vision model) and write a redraw prompt + which existing character it is (ablated writer model); GET /api/suggest/<id> -> {status: describing|writing|done|error, proposal{match, confidence, reason, name, species, species_phrase, outfit, prompt, negative}}"},
         {"method": "POST", "path": "/api/sprites/<id>/clean|recut|restore", "desc": "keep main figure / re-run cut-out / undo manual edits"},
         {"method": "GET", "path": "/api/jobs/<id>", "desc": "generation job progress"},
         {"method": "GET|POST", "path": "/api/scenes", "desc": "list / save scenes"},
@@ -283,6 +284,26 @@ def sprite_regenerate(aid):
         return jsonify({"error": "not found"}), 404
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
+
+
+@app.route("/api/sprites/<aid>/suggest", methods=["POST"])
+def sprite_suggest(aid):
+    """Ask CharacterForge (-> Agent Manager: vision model describes the sprite, writer model writes a prompt and says which character it is). {hint?} -> {id}."""
+    try:
+        return jsonify({"id": gen.suggest_start(aid, str((request.get_json(silent=True) or {}).get("hint") or ""))})
+    except KeyError:
+        return jsonify({"error": "not found"}), 404
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 503
+
+
+@app.route("/api/suggest/<rid>")
+def suggest_get(rid):
+    try:
+        st = gen.suggest_status(rid)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 503
+    return (jsonify(st), 200) if st else (jsonify({"error": "unknown request"}), 404)
 
 
 @app.route("/api/regenerate/<jid>/image")
