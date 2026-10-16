@@ -136,6 +136,43 @@ class SplitTest(unittest.TestCase):
         self.assertGreater(sprites[0].width, 30)
         self.assertLess(sprites[0].width, 45)                # the padded crop reached to x=54; the neighbour's outline (from 45) is cut off
 
+    def test_extra_box_joins_a_character_and_claims_its_pixels(self):
+        import numpy as np
+        from unittest import mock
+        img = Image.new("RGB", (100, 40), (50, 50, 50))
+        pig, goat_body, goat_head = (np.zeros((40, 100), bool) for _ in range(3))
+        pig[:, :70] = True                     # the pig's outline wrongly also covers the goat's head (x 50..70)
+        goat_body[:, 75:] = True
+        goat_head[:, 50:70] = True
+        with mock.patch.object(cut, "cut_out_many", self.fake_cut), \
+                mock.patch.object(self.split, "cli_path", return_value="x"), \
+                mock.patch.object(self.split, "object_mask", side_effect=[pig, goat_body, goat_head]):
+            sprites, used = self.split.split_characters(
+                img, [(0, 0, 70, 40, 1), (75, 0, 25, 40, 2), (50, 0, 28, 40, 2)])
+        self.assertEqual(len(sprites), 2)                    # two characters from three boxes
+        self.assertLess(sprites[0].width, 52)                # the pig lost the head region it also "covered"
+        self.assertGreater(sprites[1].width, 40)             # the goat spans head (x 50) to body (x 100)
+
+    def test_claim_stays_inside_its_box(self):
+        import numpy as np
+        from unittest import mock
+        img = Image.new("RGB", (100, 40), (50, 50, 50))
+        pig = np.zeros((40, 100), bool); pig[:, :40] = True
+        goat = np.zeros((40, 100), bool); goat[:, 60:] = True
+        spill = np.zeros((40, 100), bool); spill[:, 20:] = True      # the part's outline spills over the pig (x 20..40)
+        with mock.patch.object(cut, "cut_out_many", self.fake_cut), \
+                mock.patch.object(self.split, "cli_path", return_value="x"), \
+                mock.patch.object(self.split, "object_mask", side_effect=[pig, goat, spill]):
+            sprites, _ = self.split.split_characters(img, [(0, 0, 40, 40, 1), (60, 0, 40, 40, 2), (50, 0, 20, 40, 2)])
+        self.assertGreater(sprites[0].width, 35)             # the pig keeps its body: the claim was cut to the box (x 50..70)
+
+    def test_box_shapes_are_validated(self):
+        with self.assertRaises(ValueError):
+            self.split.parse_boxes([[0, 0, 20]], (100, 100))
+        keys = [k for _, k in self.split.parse_boxes([[0, 0, 20, 20], [0, 0, 20, 20, 3], [30, 0, 20, 20, 3]], (100, 100))]
+        self.assertEqual(keys[1], keys[2])
+        self.assertNotEqual(keys[0], keys[1])
+
     def test_split_route_saves_one_sprite_per_box(self):
         from unittest import mock
         with mock.patch.object(cut, "cut_out_many", self.fake_cut), mock.patch.object(self.split, "cli_path", return_value=None):
