@@ -110,3 +110,11 @@ wrong description like "rabbit" is visible at once), F8 (preview cards carry the
 so you can tell which card is which). Also: switching to another sprite's editor now resets the panel (nothing typed for the previous
 sprite leaks into the next). The card colours (F8) were only checked as logic, not rendered in the browser. All 22 friction items now
 have a fix or a filed follow-up.
+
+## F24 (found by the owner on a real phone, 2026-10-16): "Failed to fetch" on Find people
+Find people is one request that runs 1-2 minutes. Switching to another app lets the phone put the tab in the background and cut the
+connection, which the page reports as "Failed to fetch"; waiting on the tab let it finish. Reproduced nothing on the network path (a
+23 MB upload through the tailnet address returned 200 in 8 s), so the cause was the long single request. Fixed (branch
+fix-phone-background-jobs): Auto-detect, Find people and Preview split now run as server-side jobs (?async=1, GET /api/work/<id>); the
+page polls with short requests, retries through dropped connections, resumes when the tab returns, and re-attaches after a reload
+(a finished preview comes straight back; finished boxes are restored when the same image is chosen again).

@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from flask import Flask, jsonify, request, send_file, send_from_directory  # noqa: E402
 
-from core import arrange, cut, gen, poses, split, store  # noqa: E402
+from core import arrange, cut, gen, poses, split, store, work  # noqa: E402
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(_HERE)
@@ -41,6 +41,7 @@ INFO = {
         {"method": "POST", "path": "/api/backgrounds|sprites/generate", "desc": "PromptForge job -> {job_id}"},
         {"method": "POST", "path": "/api/backgrounds|sprites/upload?name=", "desc": "raw image body (sprites: ?cutout=1 to cut out)"},
         {"method": "POST", "path": "/api/sprites/detect", "desc": "image body -> boxes of the separate figures in it; ?people=1 finds one box per person with OpenPose instead (CPU, a minute or two, for crowds whose figures touch)"},
+        {"method": "GET", "path": "/api/work/<id>", "desc": "state of a background step started with ?async=1 on /api/sprites/detect or /api/sprites/split: {status: queued|running|done|error, elapsed, result|error}; kept an hour"},
         {"method": "POST", "path": "/api/sprites/split?boxes=[[x,y,w,h(,character)]..]&name=", "desc": "image with several characters -> one cut-out sprite per character; boxes sharing a character number are parts of it and extra parts claim their pixels (rembg, overlaps trimmed with PhotoCraft object outlines when its CLI is installed)"},
         {"method": "PUT", "path": "/api/sprites/<id>/image", "desc": "replace a sprite with an edited PNG (eraser)"},
         {"method": "POST", "path": "/api/sprites/<id>/regenerate", "desc": "{prompt, denoise 0.3-0.9 (0.55), pose (hold the pose with OpenPose)} -> {job_id}: redraw the whole sprite through PromptForge img2img with the sprite as the reference, then cut it out; /api/jobs/<id> reports the stage, /api/regenerate/<job>/image previews it, POST /api/regenerate/<job>/save {name} keeps it as a NEW sprite (meta.parent = the original)"},
@@ -222,48 +223,73 @@ def asset_upload(kind):
     return jsonify(m)
 
 
-@app.route("/api/sprites/detect", methods=["POST"])
-def sprites_detect():
-    """Boxes for the separate figures in an image, for the split panel to start from."""
-    img = _body_image()
-    if request.args.get("people") == "1":      # OpenPose heads+shoulders -> one box per person (slow, CPU)
+def _detect_step(img, people):
+    """-> (payload, http status). Shared by the direct route and the background job."""
+    if people:      # OpenPose heads+shoulders -> one box per person (slow, CPU)
         try:
-            return jsonify({"size": list(img.size), "boxes": split.detect_people(img), "method": "people"})
+            return {"size": list(img.size), "boxes": split.detect_people(img), "method": "people"}, 200
         except ValueError as e:
-            return jsonify({"error": str(e)}), 503
-    return jsonify({"size": list(img.size), "boxes": split.detect_boxes(img), "method": "blobs"})
+            return {"error": str(e)}, 503
+    return {"size": list(img.size), "boxes": split.detect_boxes(img), "method": "blobs"}, 200
 
 
-@app.route("/api/sprites/split", methods=["POST"])
-def sprites_split():
-    """One image with several characters -> one cut-out sprite per character (?boxes=[[x,y,w,h(,character)],...]). ?preview=1 returns the sprites as data URLs and saves nothing."""
-    img = _body_image()
+def _split_step(img, boxes_arg, photocraft, base, preview):
+    """-> (payload, http status): cut the characters out (and save them, unless preview)."""
     try:
-        boxes = json.loads(request.args.get("boxes") or "[]")
+        boxes = json.loads(boxes_arg or "[]")
         if not boxes:
             boxes = split.detect_boxes(img)
         if not boxes or len(boxes) > 12:
-            return jsonify({"error": "give 1 to 12 boxes"}), 400
-        sprites, used = split.split_characters(img, boxes, request.args.get("photocraft", "1") != "0")
+            return {"error": "give 1 to 12 boxes"}, 400
+        sprites, used = split.split_characters(img, boxes, photocraft)
     except (ValueError, TypeError) as e:
-        return jsonify({"error": str(e)}), 400
-    base = request.args.get("name") or "split"
+        return {"error": str(e)}, 400
     skipped = [n for n, sp in enumerate(sprites, 1) if sp is None]      # characters with nothing left; the rest still go through
     if not [sp for sp in sprites if sp is not None]:
-        return jsonify({"error": "nothing was left of any character: check the boxes (are they on the figures?)"}), 400
-    if request.args.get("preview") == "1":     # nothing is saved: the page shows these and saves the ones you keep
+        return {"error": "nothing was left of any character: check the boxes (are they on the figures?)"}, 400
+    if preview:     # nothing is saved: the page shows these and saves the ones you keep
         import base64
-        return jsonify({"photocraft": used, "skipped": skipped, "sprites": [
+        return {"photocraft": used, "skipped": skipped, "sprites": [
             {"name": "%s-%d" % (base, n), "w": sp.width, "h": sp.height,
              "png": "data:image/png;base64," + base64.b64encode(cut.to_png(sp)).decode()}
-            for n, sp in enumerate(sprites, 1) if sp is not None]})
+            for n, sp in enumerate(sprites, 1) if sp is not None]}, 200
     metas = []
     for n, sp in enumerate(sprites, 1):
         if sp is None:
             continue
         png = cut.to_png(sp)
         metas.append(store.save_asset("sprites", png, "%s-%d" % (base, n), {"source": "split", "photocraft": used}, orig_bytes=png))
-    return jsonify({"sprites": metas, "photocraft": used, "skipped": skipped})
+    return {"sprites": metas, "photocraft": used, "skipped": skipped}, 200
+
+
+@app.route("/api/sprites/detect", methods=["POST"])
+def sprites_detect():
+    """Boxes for the separate figures in an image, for the split panel to start from. ?async=1 runs it as a background job
+    (-> 202 {job_id}, poll /api/work/<id>): a phone cuts a long request when its tab goes to the background."""
+    img = _body_image()
+    people = request.args.get("people") == "1"
+    if request.args.get("async") == "1":
+        return jsonify({"job_id": work.start(lambda: _detect_step(img, people), "people" if people else "blobs")}), 202
+    payload, code = _detect_step(img, people)
+    return jsonify(payload), code
+
+
+@app.route("/api/sprites/split", methods=["POST"])
+def sprites_split():
+    """One image with several characters -> one cut-out sprite per character (?boxes=[[x,y,w,h(,character)],...]). ?preview=1 returns the sprites as data URLs and saves nothing. ?async=1: background job, see /api/work/<id>."""
+    img = _body_image()
+    args = (request.args.get("boxes"), request.args.get("photocraft", "1") != "0", request.args.get("name") or "split", request.args.get("preview") == "1")
+    if request.args.get("async") == "1":
+        return jsonify({"job_id": work.start(lambda: _split_step(img, *args), "split")}), 202
+    payload, code = _split_step(img, *args)
+    return jsonify(payload), code
+
+
+@app.route("/api/work/<jid>")
+def work_get(jid):
+    """State of a background step: {status: queued|running|done|error, elapsed, result?, error?}."""
+    j = work.get(jid)
+    return (jsonify(j), 200) if j else (jsonify({"error": "unknown job (it may be over an hour old)"}), 404)
 
 
 @app.route("/api/sprites/<aid>/image", methods=["PUT"])
