@@ -173,6 +173,19 @@ class SplitTest(unittest.TestCase):
         self.assertEqual(keys[1], keys[2])
         self.assertNotEqual(keys[0], keys[1])
 
+    def test_preview_returns_pngs_and_saves_nothing(self):
+        import base64
+        from unittest import mock
+        before = len(self.c.get("/api/sprites").get_json())
+        with mock.patch.object(cut, "cut_out_many", self.fake_cut), mock.patch.object(self.split, "cli_path", return_value=None):
+            r = self.c.post("/api/sprites/split?preview=1&name=pv&boxes=[[0,0,40,80],[60,0,40,80]]", data=png((9, 9, 9), (100, 80)))
+        j = r.get_json()
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual([s["name"] for s in j["sprites"]], ["pv-1", "pv-2"])
+        raw = base64.b64decode(j["sprites"][0]["png"].split(",", 1)[1])
+        self.assertEqual(Image.open(io.BytesIO(raw)).size, (j["sprites"][0]["w"], j["sprites"][0]["h"]))
+        self.assertEqual(len(self.c.get("/api/sprites").get_json()), before)
+
     def test_split_route_saves_one_sprite_per_box(self):
         from unittest import mock
         with mock.patch.object(cut, "cut_out_many", self.fake_cut), mock.patch.object(self.split, "cli_path", return_value=None):

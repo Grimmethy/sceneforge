@@ -229,7 +229,7 @@ def sprites_detect():
 
 @app.route("/api/sprites/split", methods=["POST"])
 def sprites_split():
-    """One image with several characters -> one cut-out sprite per character (?boxes=[[x,y,w,h(,character)],...])."""
+    """One image with several characters -> one cut-out sprite per character (?boxes=[[x,y,w,h(,character)],...]). ?preview=1 returns the sprites as data URLs and saves nothing."""
     img = _body_image()
     try:
         boxes = json.loads(request.args.get("boxes") or "[]")
@@ -241,6 +241,11 @@ def sprites_split():
     except (ValueError, TypeError) as e:
         return jsonify({"error": str(e)}), 400
     base = request.args.get("name") or "split"
+    if request.args.get("preview") == "1":     # nothing is saved: the page shows these and saves the ones you keep
+        import base64
+        return jsonify({"photocraft": used, "sprites": [
+            {"name": "%s-%d" % (base, n), "w": sp.width, "h": sp.height,
+             "png": "data:image/png;base64," + base64.b64encode(cut.to_png(sp)).decode()} for n, sp in enumerate(sprites, 1)]})
     metas = []
     for n, sp in enumerate(sprites, 1):
         png = cut.to_png(sp)

@@ -49,9 +49,12 @@
       <label style="flex-direction:row;gap:4px;align-items:center" title="Boxes with the same number are parts of one character">Character # <input type="number" id="splitGroup" min="1" max="12" style="width:64px" disabled></label>
       <button id="splitPart" disabled title="Draw another box that belongs to the selected character and takes its pixels from the others (a head in front of someone else's legs)">Add part to selected</button><button id="splitClear" disabled>Clear boxes</button>
       <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="splitPc" checked> trim overlaps with PhotoCraft outlines</label>
-      <button class="primary" id="splitGo" disabled>Split into sprites</button><span id="splitStatus" class="muted"></span></div>
+      <button class="primary" id="splitGo" disabled title="Cut the characters out and show them below. Nothing is saved until you press Save.">Preview split</button><span id="splitStatus" class="muted"></span></div>
     <div class="muted">Drag on the image to draw a box round one character (include props, leave the neighbours out as far as you can). Click a box to select it. Touching characters need a box each. A part hidden behind or in front of another character (a head over someone's legs): select that character, press "Add part to selected", then draw a box round the part; its pixels go to that character only.</div>
     <div style="overflow:auto;margin-top:8px"><canvas id="splitCanvas" style="max-width:100%;cursor:crosshair;display:none"></canvas></div>
+    <div id="splitPreview" hidden style="margin-top:12px"><b>Preview</b> <span class="muted">(nothing is saved yet: untick what you do not want, rename, then save)</span>
+      <div class="cards" id="splitPrevCards" style="margin-top:8px"></div>
+      <div class="bar" style="margin-top:8px"><button class="primary" id="splitSave">Save selected as sprites</button><button id="splitDiscard">Discard preview</button><span id="splitSaveStatus" class="muted"></span></div></div>
   </details>
   <div class="cards" id="spCards"></div>
 </section>
