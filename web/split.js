@@ -29,7 +29,7 @@ function splitLoad(file) {
     spClearPreview(); SP.img = img; SP.file = file; SP.boxes = []; SP.sel = -1; SP.drag = null; SP.partOf = null;
     SP.scale = Math.min(1, 1100 / img.naturalWidth);
     const cv = spCv(); cv.width = Math.round(img.naturalWidth * SP.scale); cv.height = Math.round(img.naturalHeight * SP.scale); cv.style.display = 'block';
-    $('splitAuto').disabled = false; splitDraw();
+    $('splitAuto').disabled = false; $('splitPeople').disabled = false; splitDraw();
   };
   img.src = URL.createObjectURL(file);
 }
@@ -60,6 +60,16 @@ $('splitAuto').onclick = async () => {
   $('splitStatus').textContent = 'finding figures…';
   try { SP.boxes = (await api('/api/sprites/detect', SP.file)).boxes.map((b, i) => b.slice(0, 4).concat([i + 1])); SP.partOf = null; SP.sel = -1; $('splitStatus').textContent = SP.boxes.length + ' found, adjust if needed'; splitDraw(); }
   catch (e) { $('splitStatus').textContent = ''; alert(e.message); }
+};
+$('splitPeople').onclick = async () => {   // OpenPose on the CPU: one box per person, for crowds that auto-detect returns as one blob
+  $('splitStatus').textContent = 'finding people (a minute or two, on the CPU)…'; $('splitPeople').disabled = true; $('splitAuto').disabled = true;
+  try {
+    const r = await api('/api/sprites/detect?people=1', SP.file);
+    SP.boxes = r.boxes.map((b, i) => b.slice(0, 4).concat([i + 1])); SP.sel = -1; SP.partOf = null;
+    $('splitStatus').textContent = r.boxes.length + ' people found: move and resize by deleting and redrawing a box, set Character # to merge parts, then Preview split';
+    splitDraw();
+  } catch (e) { $('splitStatus').textContent = ''; alert(e.message); }
+  $('splitPeople').disabled = false; $('splitAuto').disabled = false;
 };
 // Preview: the server cuts the characters out and returns them WITHOUT saving; Save uploads the ones left ticked.
 const spClearPreview = () => { SP.preview = null; $('splitPreview').hidden = true; $('splitPrevCards').innerHTML = ''; $('splitSaveStatus').textContent = ''; };
