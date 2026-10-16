@@ -83,7 +83,7 @@ $('splitGo').onclick = async () => {
       <div class="bar"><input type="checkbox" class="spKeep" data-i="${i}" checked title="Save this one"><input type="text" class="spName" data-i="${i}" value="${esc(s.name)}" style="flex:1;min-width:0"></div>
       <div class="muted">${s.w} x ${s.h}</div></div>`).join('');
     $('splitPreview').hidden = false; $('splitPreview').scrollIntoView({block: 'nearest'});
-    $('splitStatus').textContent = r.sprites.length + ' cut out' + (r.photocraft ? ' (overlaps trimmed)' : '') + '. Adjust the boxes and preview again, or save.';
+    $('splitStatus').textContent = r.sprites.length + ' cut out' + (r.photocraft ? ' (overlaps trimmed)' : '') + (r.skipped && r.skipped.length ? '. Nothing was left of character ' + r.skipped.join(', ') + ' (its box sits inside another character: delete it or redraw)' : '') + '. Adjust the boxes and preview again, or save.';
   } catch (e) { $('splitStatus').textContent = ''; alert(e.message); }
   splitDraw();
 };

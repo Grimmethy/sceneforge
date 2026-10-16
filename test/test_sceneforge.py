@@ -222,6 +222,24 @@ class SplitTest(unittest.TestCase):
         self.assertEqual((out.getpixel((0, 0)), out.getpixel((3, 0))), ((200, 10, 10), (255, 255, 255)))
         self.assertEqual(self.split.flat_rgb(Image.new("RGB", (2, 2), (5, 6, 7))).getpixel((0, 0)), (5, 6, 7))
 
+    def test_a_character_with_nothing_left_is_skipped_not_fatal(self):
+        import numpy as np
+        from unittest import mock
+        img = Image.new("RGB", (100, 40), (50, 50, 50))
+        big = np.zeros((40, 100), bool); big[:, :] = True
+        small = np.zeros((40, 100), bool); small[:, 10:30] = True      # inside the big one's outline: it is claimed entirely
+        with mock.patch.object(cut, "cut_out_many", self.fake_cut), \
+                mock.patch.object(self.split, "cli_path", return_value="x"), \
+                mock.patch.object(self.split, "object_mask", side_effect=[big, None]):
+            sprites, used = self.split.split_characters(img, [(0, 0, 100, 40), (10, 0, 20, 40)])
+        self.assertIsNotNone(sprites[0])
+        self.assertIsNone(sprites[1])
+        with mock.patch.object(cut, "cut_out_many", self.fake_cut), mock.patch.object(self.split, "cli_path", return_value="x"), \
+                mock.patch.object(self.split, "object_mask", side_effect=[big, None]):
+            j = self.c.post("/api/sprites/split?preview=1&name=e&boxes=[[0,0,100,40],[10,0,20,40]]", data=png((9, 9, 9), (100, 40))).get_json()
+        self.assertEqual([s["name"] for s in j["sprites"]], ["e-1"])
+        self.assertEqual(j["skipped"], [2])
+
     def test_split_route_saves_one_sprite_per_box(self):
         from unittest import mock
         with mock.patch.object(cut, "cut_out_many", self.fake_cut), mock.patch.object(self.split, "cli_path", return_value=None):

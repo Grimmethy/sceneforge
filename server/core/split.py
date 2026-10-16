@@ -168,7 +168,8 @@ def keep_owned(a, own, share=0.3):
 
 
 def split_characters(img, boxes, use_photocraft=True):
-    """-> (list of RGBA sprites, one per character in order of first appearance, whether PhotoCraft was used).
+    """-> (list with one RGBA sprite per character in order of first appearance, None where nothing was left of a
+    character, whether PhotoCraft was used).
 
     A character with several boxes is the union of its parts. The EXTRA parts (every box after the first) CLAIM their
     pixels: whatever PhotoCraft outlines inside them is removed from every other character, even where that other
@@ -222,5 +223,8 @@ def split_characters(img, boxes, use_photocraft=True):
         if own[key] is not None:
             a = keep_owned(a, own[key])
         rgba.putalpha(Image.fromarray(a))
-        out.append(cut.crop_to_content(cut.keep_main_figure(rgba, keep_owned_blobs=own[key] is not None)))
+        try:
+            out.append(cut.crop_to_content(cut.keep_main_figure(rgba, keep_owned_blobs=own[key] is not None)))
+        except ValueError:          # nothing left (the other characters' outlines covered all of it): skip, do not lose the rest
+            out.append(None)
     return out, used

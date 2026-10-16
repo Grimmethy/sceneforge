@@ -246,16 +246,22 @@ def sprites_split():
     except (ValueError, TypeError) as e:
         return jsonify({"error": str(e)}), 400
     base = request.args.get("name") or "split"
+    skipped = [n for n, sp in enumerate(sprites, 1) if sp is None]      # characters with nothing left; the rest still go through
+    if not [sp for sp in sprites if sp is not None]:
+        return jsonify({"error": "nothing was left of any character: check the boxes (are they on the figures?)"}), 400
     if request.args.get("preview") == "1":     # nothing is saved: the page shows these and saves the ones you keep
         import base64
-        return jsonify({"photocraft": used, "sprites": [
+        return jsonify({"photocraft": used, "skipped": skipped, "sprites": [
             {"name": "%s-%d" % (base, n), "w": sp.width, "h": sp.height,
-             "png": "data:image/png;base64," + base64.b64encode(cut.to_png(sp)).decode()} for n, sp in enumerate(sprites, 1)]})
+             "png": "data:image/png;base64," + base64.b64encode(cut.to_png(sp)).decode()}
+            for n, sp in enumerate(sprites, 1) if sp is not None]})
     metas = []
     for n, sp in enumerate(sprites, 1):
+        if sp is None:
+            continue
         png = cut.to_png(sp)
         metas.append(store.save_asset("sprites", png, "%s-%d" % (base, n), {"source": "split", "photocraft": used}, orig_bytes=png))
-    return jsonify({"sprites": metas, "photocraft": used})
+    return jsonify({"sprites": metas, "photocraft": used, "skipped": skipped})
 
 
 @app.route("/api/sprites/<aid>/image", methods=["PUT"])
