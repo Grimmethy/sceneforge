@@ -129,6 +129,8 @@ $('splitPeople').onclick = async () => {   // OpenPose on the CPU: one box per p
   $('splitPeople').disabled = false; $('splitAuto').disabled = false;
 };
 // Preview: the server cuts the characters out and returns them WITHOUT saving; Save uploads the ones left ticked.
+// The server names cards <file>-<character number>: that number and colour match the box drawn on the canvas.
+const spCardNo = (name, i) => +(String(name).match(/-(\d+)$/) || [0, i + 1])[1] || i + 1;
 const spCount = () => { const all = document.querySelectorAll('.spKeep'); $('splitCount').textContent = [...all].filter(c => c.checked).length + ' of ' + all.length + ' selected'; };
 const spClearPreview = () => { SP.preview = null; $('splitPreview').hidden = true; $('splitPrevCards').innerHTML = ''; $('splitSaveStatus').textContent = ''; };
 $('splitGo').onclick = async () => {
@@ -137,9 +139,9 @@ $('splitGo').onclick = async () => {
   try {
     const r = await api(`/api/sprites/split?preview=1&name=${name}&photocraft=${$('splitPc').checked ? 1 : 0}&boxes=${encodeURIComponent(JSON.stringify(SP.boxes))}`, SP.file);
     SP.preview = r.sprites;
-    $('splitPrevCards').innerHTML = r.sprites.map((s, i) => `<div class="card2"><div class="pic checker"><img alt="${esc(s.name)}" src="${s.png}"></div>
+    $('splitPrevCards').innerHTML = r.sprites.map((s, i) => `<div class="card2 pcard" style="border-top-color:${spColor(spCardNo(s.name, i))}"><div class="pic checker"><img alt="${esc(s.name)}" src="${s.png}"></div>
       <div class="bar"><input type="checkbox" class="spKeep" data-i="${i}" checked title="Save this one"><input type="text" class="spName" data-i="${i}" value="${esc(s.name)}" style="flex:1;min-width:0"></div>
-      <div class="muted">${s.w} x ${s.h}</div></div>`).join('');
+      <div class="muted"><span class="chip" style="background:${spColor(spCardNo(s.name, i))}">box ${spCardNo(s.name, i)}</span> ${s.w} x ${s.h}</div></div>`).join('');
     document.querySelectorAll('.spKeep').forEach(c => { c.onchange = spCount; }); spCount();
     $('splitPreview').hidden = false; $('splitPreview').scrollIntoView({block: 'nearest'});
     $('splitStatus').textContent = r.sprites.length + ' cut out' + (r.photocraft ? ' (overlaps trimmed)' : '') + (r.skipped && r.skipped.length ? '. Nothing was left of character ' + r.skipped.join(', ') + ' (its box sits inside another character: delete it or redraw)' : '') + '. Adjust the boxes and preview again, or save.';

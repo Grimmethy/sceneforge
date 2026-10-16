@@ -88,3 +88,19 @@ textarea{width:100%;min-height:54px}
   .mbox{max-width:100vw;max-height:100vh;border-radius:0}
   #edCanvas{max-width:92vw}
 }
+
+/* ---- phone editor (pass 2, F12): the sprite comes right after one scrolling tool row; Save/Close stay in view ---- */
+.pcard{border-top:4px solid var(--line)}
+.pcard .chip{color:#000;font-weight:600}
+@media (max-width:700px){
+  .mbox{overflow:auto;gap:6px;padding:8px}
+  .mbox>*{flex-shrink:0}                                              /* the box scrolls, its parts do not squash and grow inner scrollbars */
+  .mbox>.bar:first-child,#edTools{flex-wrap:nowrap!important;overflow-x:auto;padding-bottom:4px;margin-bottom:0}   /* #edTools has an inline flex-wrap */
+  .mbox>.checker{overflow:visible!important}
+  .mbox>.bar:first-child>*,#edTools>*{flex:0 0 auto}
+  .mbox>.bar:first-child>.grow{display:none}
+  #edName{order:-4}#edSave{order:-3}#edClose{order:-2}#edRegen{order:-1}   /* title, Save, Close, Regenerate first: always on screen */
+  #edTools{order:1}.mbox>.checker{order:2}#edRegenBox{order:3}.mbox>.muted{order:4}
+  #edCanvas{max-height:58vh;max-width:96vw}
+  #rgPrompt,#rgNeg{font-size:16px}
+}

@@ -96,7 +96,9 @@
       <textarea id="rgNeg" rows="2" style="width:100%" placeholder="optional; Suggest fills this in"></textarea></label>
     <div style="display:flex;flex-direction:column;gap:4px;max-width:280px">
       <button id="rgSuggest" title="Agent Manager looks at the sprite with a vision model and writes the prompt (takes a few minutes; it also says which existing character this is)">Suggest prompt</button>
-      <span id="rgSuggestInfo" class="muted"></span></div>
+      <span id="rgSuggestInfo" class="muted"></span>
+      <div style="display:flex;gap:8px;align-items:flex-start"><div class="checker" style="padding:2px;flex:none"><img id="rgSrc" alt="the sprite being described" style="height:86px;display:block"></div>
+        <details id="rgSaw" hidden style="min-width:0"><summary>What it saw</summary><div id="rgSawText" class="muted" style="white-space:pre-wrap;max-height:160px;overflow:auto"></div></details></div></div>
     <label>Change <input type="range" id="rgDenoise" min="0.3" max="0.9" step="0.05" value="0.55"> <span id="rgDnVal">0.55</span></label>
     <label style="flex-direction:row;gap:4px;align-items:center" title="Extract the pose and hold it with a ControlNet"><input type="checkbox" id="rgPose" checked> hold pose</label>
     <button id="rgGo" class="primary">Regenerate</button><span id="rgStatus" class="muted"></span>
