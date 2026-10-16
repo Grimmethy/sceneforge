@@ -90,6 +90,9 @@
   <div class="bar" id="edRegenBox" hidden style="flex-wrap:wrap;gap:8px;align-items:flex-start">
     <label style="flex:1 1 320px">Describe the character (name the species and outfit: this is what keeps a pig a pig)
       <textarea id="rgPrompt" rows="3" style="width:100%"></textarea></label>
+    <div style="display:flex;flex-direction:column;gap:4px;max-width:280px">
+      <button id="rgSuggest" title="Agent Manager looks at the sprite with a vision model and writes the prompt (takes a few minutes; it also says which existing character this is)">Suggest prompt</button>
+      <span id="rgSuggestInfo" class="muted"></span></div>
     <label>Change <input type="range" id="rgDenoise" min="0.3" max="0.9" step="0.05" value="0.55"> <span id="rgDnVal">0.55</span></label>
     <label style="flex-direction:row;gap:4px;align-items:center" title="Extract the pose and hold it with a ControlNet"><input type="checkbox" id="rgPose" checked> hold pose</label>
     <button id="rgGo" class="primary">Regenerate</button><span id="rgStatus" class="muted"></span>

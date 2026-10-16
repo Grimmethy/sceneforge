@@ -8,6 +8,7 @@ import re
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -330,7 +331,7 @@ def regenerate_spec(params):
         denoise = float(params.get("denoise", REGEN_DEFAULTS["denoise"]))
     except (TypeError, ValueError):
         raise ValueError("denoise must be a number")
-    return {"prompt": prompt, "negative": str(params.get("negative") or DEFAULT_NEGATIVE + ", " + SPRITE_NEGATIVE),
+    return {"prompt": prompt, "negative": ", ".join(t for t in (str(params.get("negative") or "").strip(), DEFAULT_NEGATIVE, SPRITE_NEGATIVE) if t),
             "denoise": round(min(0.9, max(0.3, denoise)), 2), "pose": "1" if params.get("pose", True) else "0",
             "seed": int(params.get("seed") or -1), "model": params.get("model") or DEFAULT_MODEL}
 
@@ -382,6 +383,40 @@ def start_regenerate(aid, params):
 
     threading.Thread(target=go, daemon=True).start()
     return jid
+
+
+def suggest_start(aid, hint=""):
+    """Send the sprite (flattened onto light grey, long side <= 1024: a vision model reads transparency badly) to
+    CharacterForge, which has Agent Manager describe it and write a redraw prompt. Returns CharacterForge's request id."""
+    from PIL import Image
+    meta = store.get_meta("sprites", aid)
+    if not meta:
+        raise KeyError(aid)
+    img = cut.load(open(store.asset_path("sprites", aid), "rb").read()).convert("RGBA")
+    flat = Image.new("RGB", img.size, (200, 200, 200))
+    flat.paste(img, mask=img.getchannel("A"))
+    flat.thumbnail((1024, 1024))
+    q = urllib.parse.urlencode({"hint": hint or "", "name": meta.get("name") or ""})
+    req = urllib.request.Request(CF_URL + "/api/regen?" + q, data=cut.to_png(flat), headers={"Content-Type": "image/png"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read())["id"]
+    except urllib.error.HTTPError as e:
+        raise ValueError(json.loads(e.read() or b"{}").get("error") or "CharacterForge refused the picture")
+    except urllib.error.URLError:
+        raise ValueError("CharacterForge is not reachable (it describes the sprite through Agent Manager)")
+
+
+def suggest_status(rid):
+    """CharacterForge's {status: describing|writing|done|error, proposal?, description?, error?} for a request, or None."""
+    try:
+        return json.loads(_req(CF_URL, "/api/regen/" + urllib.parse.quote(rid, safe=""), timeout=15))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
+    except urllib.error.URLError:
+        raise ValueError("CharacterForge is not reachable")
 
 
 def regen_png(jid):
