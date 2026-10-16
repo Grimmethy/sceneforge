@@ -52,3 +52,5 @@ textarea{width:100%;min-height:54px}
 #edCanvas{max-height:72vh;max-width:80vw;cursor:crosshair;touch-action:none}
 .err{color:var(--bad);font-size:12px}
 .mbox .checker{align-self:center;display:inline-block;max-width:100%}
+/* The hidden attribute must win over any display rule (.bar is display:flex): the Regenerate panel was always open without this. */
+[hidden]{display:none!important}
