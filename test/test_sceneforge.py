@@ -186,6 +186,56 @@ class SplitTest(unittest.TestCase):
         self.assertEqual(Image.open(io.BytesIO(raw)).size, (j["sprites"][0]["w"], j["sprites"][0]["h"]))
         self.assertEqual(len(self.c.get("/api/sprites").get_json()), before)
 
+    def wait_work(self, jid, timeout=10):
+        import time
+        end = time.time() + timeout
+        while time.time() < end:
+            j = self.c.get("/api/work/" + jid).get_json()
+            if j["status"] in ("done", "error"):
+                return j
+            time.sleep(0.02)
+        self.fail("background step never finished")
+
+    def test_async_preview_is_a_background_job_with_the_same_result(self):
+        """A phone cuts a long request when its tab goes to the background ('Failed to fetch'), so the slow steps can run as jobs."""
+        from unittest import mock
+        body = png((9, 9, 9), (100, 80))
+        with mock.patch.object(cut, "cut_out_many", self.fake_cut), mock.patch.object(self.split, "cli_path", return_value=None):
+            direct = self.c.post("/api/sprites/split?preview=1&name=pv&boxes=[[0,0,40,80],[60,0,40,80]]", data=body).get_json()
+            r = self.c.post("/api/sprites/split?preview=1&name=pv&async=1&boxes=[[0,0,40,80],[60,0,40,80]]", data=body)
+            self.assertEqual(r.status_code, 202)
+            j = self.wait_work(r.get_json()["job_id"])
+        self.assertEqual(j["status"], "done")
+        self.assertEqual([x["name"] for x in j["result"]["sprites"]], [x["name"] for x in direct["sprites"]])
+        self.assertIn("elapsed", j)
+
+    def test_async_detect_returns_boxes_and_a_failed_step_reports_why(self):
+        from unittest import mock
+        with mock.patch.object(self.split, "detect_boxes", return_value=[[1, 2, 30, 40]]):
+            jid = self.c.post("/api/sprites/detect?async=1", data=png((9, 9, 9), (100, 80))).get_json()["job_id"]
+            j = self.wait_work(jid)
+        self.assertEqual((j["status"], j["result"]["boxes"], j["result"]["method"]), ("done", [[1, 2, 30, 40]], "blobs"))
+        with mock.patch.object(self.split, "detect_people", side_effect=ValueError("ComfyUI is not installed")):
+            jid = self.c.post("/api/sprites/detect?async=1&people=1", data=png((9, 9, 9), (100, 80))).get_json()["job_id"]
+            e = self.wait_work(jid)
+        self.assertEqual(e["status"], "error")
+        self.assertIn("ComfyUI is not installed", e["error"])
+        self.assertNotIn("result", e)
+
+    def test_a_crashing_step_still_ends_in_error_not_a_forever_running_job(self):
+        from core import work
+        jid = work.start(lambda: 1 / 0, "boom")
+        j = self.wait_work(jid)
+        self.assertEqual(j["status"], "error")
+        self.assertIn("division by zero", j["error"])
+
+    def test_unknown_job_is_404_and_old_jobs_are_pruned(self):
+        from core import work
+        self.assertEqual(self.c.get("/api/work/nope").status_code, 404)
+        ids = [work.start(lambda: ({"n": i}, 200), "t") for i in range(work.MAX_JOBS + 3)]
+        self.assertLessEqual(len(work._jobs), work.MAX_JOBS)
+        self.assertIsNone(work.get(ids[0]))                      # the oldest went
+
     def test_people_become_boxes_and_small_detections_are_dropped(self):
         def person(nose, neck, extra):
             kps = [None] * 18

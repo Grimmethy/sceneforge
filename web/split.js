@@ -37,6 +37,8 @@ function splitLoad(file) {
     SP.scale = Math.min(1, 1100 / img.naturalWidth);
     const cv = spCv(); cv.width = Math.round(img.naturalWidth * SP.scale); cv.height = Math.round(img.naturalHeight * SP.scale); cv.style.display = 'block';
     $('splitAuto').disabled = false; $('splitPeople').disabled = false; splitDraw();
+    const kept = spLS.get(SPB);                                      // a detect step that finished while this page was away
+    if (kept && kept.file && kept.file[0] === file.name && kept.file[1] === file.size) { spLS.del(SPB); spApplyBoxes(kept.boxes, ' found while you were away (restored)'); }
     $('splitBox').open = true; cv.scrollIntoView({behavior: 'smooth', block: 'center'});     // the image sits below the hint text: bring it on screen
   };
   img.src = URL.createObjectURL(file);
@@ -98,6 +100,45 @@ spCv().onkeydown = e => {                              // arrows nudge the selec
   SP.boxes[SP.sel] = SFBoxEdit.applyDrag(SP.boxes[SP.sel], 'move', d[0], d[1], spBounds()); splitDraw(); e.preventDefault();
 };
 
+// ---- slow steps run as background jobs --------------------------------------------------------------------------------------
+// Find people takes 1-2 minutes and a phone cuts a long request the moment its tab goes to the background ("Failed to fetch").
+// So the server does the step as a job (?async=1) and this page asks "done yet?" with short requests: those survive the tab being
+// backgrounded, and polling resumes when you come back. The job id is kept in localStorage so even a reloaded page re-attaches.
+const SPJ = 'sf-split-job', SPB = 'sf-split-boxes';
+const spLS = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage blocked: still works while the page stays open */ } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } },
+};
+// Wait `ms`, or until the tab becomes visible again (then poll straight away instead of after a throttled timer).
+const spNap = ms => new Promise(res => {
+  const done = () => { clearTimeout(t); document.removeEventListener('visibilitychange', onVis); res(); };
+  const onVis = () => { if (!document.hidden) done(); };
+  const t = setTimeout(done, ms); document.addEventListener('visibilitychange', onVis);
+});
+async function spWait(jid, label, onTick) {
+  for (;;) {
+    let j;
+    try { j = await api('/api/work/' + jid); }
+    catch (e) {
+      if (/unknown job/.test(e.message || '')) throw e;           // gone for good (over an hour old, or the server restarted)
+      await spNap(3000); continue;                                // a blip while the tab was in the background: ask again
+    }
+    if (j.status === 'done') return j.result;
+    if (j.status === 'error') throw new Error(j.error || 'the step failed');
+    if (onTick) onTick(j);
+    await spNap(3000);
+  }
+}
+// Start a step as a job and wait for it. kind says what to do with the result if this page is reloaded meanwhile.
+async function spJob(path, body, label, kind) {
+  const {job_id} = await api(path + (path.includes('?') ? '&' : '?') + 'async=1', body);
+  spLS.set(SPJ, {id: job_id, label, kind, at: Date.now(), file: SP.file ? [SP.file.name, SP.file.size] : null});
+  try {
+    return await spWait(job_id, label, j => { $('splitStatus').textContent = `${label} (working ${Math.round(j.elapsed || 0)} s${document.hidden ? ', you can switch away' : ''})…`; });
+  } finally { spLS.del(SPJ); }
+}
+
 $('splitZoom').onclick = () => {                      // full size inside the scrolling wrapper, for placing boxes on a small screen
   SP.zoom = !SP.zoom; spCv().style.maxWidth = SP.zoom ? 'none' : '100%'; $('splitZoom').textContent = SP.zoom ? 'Fit' : 'Zoom';
 };
@@ -114,18 +155,20 @@ $('splitClear').onclick = () => { SP.boxes = []; SP.sel = -1; SP.partOf = null; 
 $('splitGroup').onchange = () => { if (SP.sel >= 0) { SP.boxes[SP.sel][4] = Math.max(1, Math.min(12, +$('splitGroup').value || 1)); splitDraw(); } };
 $('splitPart').onclick = () => { if (SP.sel >= 0) { SP.partOf = SP.boxes[SP.sel][4]; $('splitStatus').textContent = 'draw the part that belongs to character ' + SP.partOf; splitDraw(); } };
 $('splitAuto').onclick = async () => {
-  $('splitStatus').textContent = 'finding figures…';
-  try { SP.boxes = (await api('/api/sprites/detect', SP.file)).boxes.map((b, i) => b.slice(0, 4).concat([i + 1])); SP.partOf = null; SP.sel = -1; $('splitStatus').textContent = SP.boxes.length + ' found, adjust if needed'; splitDraw(); }
+  $('splitStatus').textContent = 'finding figures…'; $('splitAuto').disabled = true; $('splitPeople').disabled = true;
+  try { spApplyBoxes((await spJob('/api/sprites/detect', SP.file, 'finding figures', 'boxes')).boxes, ' found, adjust if needed'); }
   catch (e) { spFail(e); }
+  $('splitAuto').disabled = false; $('splitPeople').disabled = false;
 };
+// New boxes from a detect step: [[x,y,w,h]...] -> numbered boxes.
+function spApplyBoxes(boxes, tail) {
+  SP.boxes = boxes.map((b, i) => b.slice(0, 4).concat([i + 1])); SP.sel = -1; SP.partOf = null;
+  $('splitStatus').textContent = SP.boxes.length + tail; splitDraw();
+}
 $('splitPeople').onclick = async () => {   // OpenPose on the CPU: one box per person, for crowds that auto-detect returns as one blob
-  $('splitStatus').textContent = 'finding people (a minute or two, on the CPU)…'; $('splitPeople').disabled = true; $('splitAuto').disabled = true;
-  try {
-    const r = await api('/api/sprites/detect?people=1', SP.file);
-    SP.boxes = r.boxes.map((b, i) => b.slice(0, 4).concat([i + 1])); SP.sel = -1; SP.partOf = null;
-    $('splitStatus').textContent = r.boxes.length + ' people found: drag the edges of a box to resize it, or its middle to move it (touch: turn on Edit boxes), set Character # to merge parts, then Preview split';
-    splitDraw();
-  } catch (e) { spFail(e); }
+  $('splitStatus').textContent = 'finding people (a minute or two: you can switch to another app, the server keeps working)…'; $('splitPeople').disabled = true; $('splitAuto').disabled = true;
+  try { spApplyBoxes((await spJob('/api/sprites/detect?people=1', SP.file, 'finding people', 'boxes')).boxes, " people found: drag the edges of a box to resize it, or its middle to move it (touch: turn on Edit boxes), set Character # to merge parts, then Preview split"); }
+  catch (e) { spFail(e); }
   $('splitPeople').disabled = false; $('splitAuto').disabled = false;
 };
 // Preview: the server cuts the characters out and returns them WITHOUT saving; Save uploads the ones left ticked.
@@ -133,18 +176,21 @@ $('splitPeople').onclick = async () => {   // OpenPose on the CPU: one box per p
 const spCardNo = (name, i) => +(String(name).match(/-(\d+)$/) || [0, i + 1])[1] || i + 1;
 const spCount = () => { const all = document.querySelectorAll('.spKeep'); $('splitCount').textContent = [...all].filter(c => c.checked).length + ' of ' + all.length + ' selected'; };
 const spClearPreview = () => { SP.preview = null; $('splitPreview').hidden = true; $('splitPrevCards').innerHTML = ''; $('splitSaveStatus').textContent = ''; };
+// Show a preview result (the same JSON whether it came straight back or from a job that finished while the page was away).
+function spShowPreview(r) {
+  SP.preview = r.sprites;
+  $('splitPrevCards').innerHTML = r.sprites.map((s, i) => `<div class="card2 pcard" style="border-top-color:${spColor(spCardNo(s.name, i))}"><div class="pic checker"><img alt="${esc(s.name)}" src="${s.png}"></div>
+    <div class="bar"><input type="checkbox" class="spKeep" data-i="${i}" checked title="Save this one"><input type="text" class="spName" data-i="${i}" value="${esc(s.name)}" style="flex:1;min-width:0"></div>
+    <div class="muted"><span class="chip" style="background:${spColor(spCardNo(s.name, i))}">box ${spCardNo(s.name, i)}</span> ${s.w} x ${s.h}</div></div>`).join('');
+  document.querySelectorAll('.spKeep').forEach(c => { c.onchange = spCount; }); spCount();
+  $('splitPreview').hidden = false; $('splitPreview').scrollIntoView({block: 'nearest'});
+  $('splitStatus').textContent = r.sprites.length + ' cut out' + (r.photocraft ? ' (overlaps trimmed)' : '') + (r.skipped && r.skipped.length ? '. Nothing was left of character ' + r.skipped.join(', ') + ' (its box sits inside another character: delete it or redraw)' : '') + '. Adjust the boxes and preview again, or save.';
+}
 $('splitGo').onclick = async () => {
-  $('splitStatus').textContent = 'cutting ' + new Set(SP.boxes.map(b => b[4])).size + ' characters (a minute or two)…'; $('splitGo').disabled = true; spClearPreview();
+  $('splitStatus').textContent = 'cutting ' + new Set(SP.boxes.map(b => b[4])).size + ' characters (a minute or two: you can switch to another app, the server keeps working)…'; $('splitGo').disabled = true; spClearPreview();
   const name = encodeURIComponent(SP.file.name.replace(/\.[^.]+$/, ''));
   try {
-    const r = await api(`/api/sprites/split?preview=1&name=${name}&photocraft=${$('splitPc').checked ? 1 : 0}&boxes=${encodeURIComponent(JSON.stringify(SP.boxes))}`, SP.file);
-    SP.preview = r.sprites;
-    $('splitPrevCards').innerHTML = r.sprites.map((s, i) => `<div class="card2 pcard" style="border-top-color:${spColor(spCardNo(s.name, i))}"><div class="pic checker"><img alt="${esc(s.name)}" src="${s.png}"></div>
-      <div class="bar"><input type="checkbox" class="spKeep" data-i="${i}" checked title="Save this one"><input type="text" class="spName" data-i="${i}" value="${esc(s.name)}" style="flex:1;min-width:0"></div>
-      <div class="muted"><span class="chip" style="background:${spColor(spCardNo(s.name, i))}">box ${spCardNo(s.name, i)}</span> ${s.w} x ${s.h}</div></div>`).join('');
-    document.querySelectorAll('.spKeep').forEach(c => { c.onchange = spCount; }); spCount();
-    $('splitPreview').hidden = false; $('splitPreview').scrollIntoView({block: 'nearest'});
-    $('splitStatus').textContent = r.sprites.length + ' cut out' + (r.photocraft ? ' (overlaps trimmed)' : '') + (r.skipped && r.skipped.length ? '. Nothing was left of character ' + r.skipped.join(', ') + ' (its box sits inside another character: delete it or redraw)' : '') + '. Adjust the boxes and preview again, or save.';
+    spShowPreview(await spJob(`/api/sprites/split?preview=1&name=${name}&photocraft=${$('splitPc').checked ? 1 : 0}&boxes=${encodeURIComponent(JSON.stringify(SP.boxes))}`, SP.file, 'cutting', 'preview'));
   } catch (e) { spFail(e); }
   splitDraw();
 };
@@ -166,3 +212,20 @@ $('splitSave').onclick = async () => {
   } catch (e) { $('splitSaveStatus').textContent = ''; spFail(e); }
   $('splitSave').disabled = false;
 };
+
+// A page that was reloaded (or thrown out of memory) while a step ran re-attaches to it: a finished preview comes straight back;
+// finished boxes wait until the same image is chosen again (the page cannot keep the picture itself).
+(async () => {
+  const k = spLS.get(SPJ);
+  if (!k || Date.now() - k.at > 2 * 3600 * 1000) { spLS.del(SPJ); return; }
+  $('splitStatus').textContent = 'checking on the step you started earlier…';
+  try {
+    const r = await spWait(k.id, k.label, j => { $('splitStatus').textContent = `${k.label} (working ${Math.round(j.elapsed || 0)} s)…`; });
+    if (k.kind === 'preview') { spShowPreview(r); $('splitStatus').textContent = 'the cut-out you started finished while you were away: ' + $('splitStatus').textContent; }
+    else {
+      spLS.set(SPB, {file: k.file, boxes: r.boxes});
+      $('splitStatus').textContent = r.boxes.length + ' found' + (k.file ? ' in ' + k.file[0] + ': choose that image again to see the boxes' : ': choose the image again to see them');
+    }
+  } catch (e) { $('splitStatus').textContent = 'the earlier step is gone (' + (e.message || e) + '): start it again'; }
+  spLS.del(SPJ);
+})();
