@@ -44,7 +44,7 @@
       <input type="file" id="spFile" accept="image/*" multiple></div>
   </div>
   <details id="splitBox" open style="margin:12px 0"><summary style="cursor:pointer;padding:6px 0"><b>Split an image into characters</b> <span class="muted">(a scene with several characters, each becomes its own sprite)</span></summary>
-    <div class="bar" style="flex-wrap:wrap;gap:8px;margin:8px 0"><input type="file" id="splitFile" accept="image/*"><button id="splitAuto" disabled>Auto-detect</button>
+    <div class="bar" style="flex-wrap:wrap;gap:8px;margin:8px 0"><input type="file" id="splitFile" accept="image/*"><button id="splitAuto" disabled title="Boxes round the separate figures (touching characters come out as one box)">Auto-detect</button><button id="splitPeople" disabled title="One box per person, found with OpenPose on the CPU (a minute or two). For crowds where the characters touch; adjust the boxes afterwards.">Find people</button>
       <button id="splitDel" disabled>Delete box</button>
       <label style="flex-direction:row;gap:4px;align-items:center" title="Boxes with the same number are parts of one character">Character # <input type="number" id="splitGroup" min="1" max="12" style="width:64px" disabled></label>
       <button id="splitPart" disabled title="Draw another box that belongs to the selected character and takes its pixels from the others (a head in front of someone else's legs)">Add part to selected</button><button id="splitClear" disabled>Clear boxes</button>

@@ -40,7 +40,7 @@ INFO = {
         {"method": "GET", "path": "/api/backgrounds | /api/sprites", "desc": "asset library"},
         {"method": "POST", "path": "/api/backgrounds|sprites/generate", "desc": "PromptForge job -> {job_id}"},
         {"method": "POST", "path": "/api/backgrounds|sprites/upload?name=", "desc": "raw image body (sprites: ?cutout=1 to cut out)"},
-        {"method": "POST", "path": "/api/sprites/detect", "desc": "image body -> boxes of the separate figures in it"},
+        {"method": "POST", "path": "/api/sprites/detect", "desc": "image body -> boxes of the separate figures in it; ?people=1 finds one box per person with OpenPose instead (CPU, a minute or two, for crowds whose figures touch)"},
         {"method": "POST", "path": "/api/sprites/split?boxes=[[x,y,w,h(,character)]..]&name=", "desc": "image with several characters -> one cut-out sprite per character; boxes sharing a character number are parts of it and extra parts claim their pixels (rembg, overlaps trimmed with PhotoCraft object outlines when its CLI is installed)"},
         {"method": "PUT", "path": "/api/sprites/<id>/image", "desc": "replace a sprite with an edited PNG (eraser)"},
         {"method": "POST", "path": "/api/sprites/<id>/clean|recut|restore", "desc": "keep main figure / re-run cut-out / undo manual edits"},
@@ -224,7 +224,12 @@ def asset_upload(kind):
 def sprites_detect():
     """Boxes for the separate figures in an image, for the split panel to start from."""
     img = _body_image()
-    return jsonify({"size": list(img.size), "boxes": split.detect_boxes(img)})
+    if request.args.get("people") == "1":      # OpenPose heads+shoulders -> one box per person (slow, CPU)
+        try:
+            return jsonify({"size": list(img.size), "boxes": split.detect_people(img), "method": "people"})
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 503
+    return jsonify({"size": list(img.size), "boxes": split.detect_boxes(img), "method": "blobs"})
 
 
 @app.route("/api/sprites/split", methods=["POST"])

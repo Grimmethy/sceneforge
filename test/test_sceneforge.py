@@ -186,6 +186,42 @@ class SplitTest(unittest.TestCase):
         self.assertEqual(Image.open(io.BytesIO(raw)).size, (j["sprites"][0]["w"], j["sprites"][0]["h"]))
         self.assertEqual(len(self.c.get("/api/sprites").get_json()), before)
 
+    def test_people_become_boxes_and_small_detections_are_dropped(self):
+        def person(nose, neck, extra):
+            kps = [None] * 18
+            kps[0], kps[1] = nose + [0.9], neck + [0.9]
+            for i, pt in enumerate(extra, 2):
+                kps[i] = pt + [0.8]
+            return {"kps": kps, "parts": 2 + len(extra), "score": 5.0}
+        ppl = [person([300, 100], [300, 160], [[250, 170], [350, 170]]),
+               person([100, 120], [100, 180], [[60, 190], [140, 190]]),
+               {"kps": [[5, 5, 1]] + [None] * 17, "parts": 1, "score": 0.5}]       # a stray point: not a person
+        boxes = self.split.people_to_boxes(ppl, (500, 400))
+        self.assertEqual(len(boxes), 2)
+        self.assertLess(boxes[0][0], boxes[1][0])                          # left to right
+        x, y, w, h = boxes[0]
+        self.assertTrue(x <= 60 and x + w >= 140 and y <= 120 and y + h > 190)   # covers its keypoints and extends below them
+
+    def test_detect_people_route_reports_missing_comfyui(self):
+        from unittest import mock
+        with mock.patch.object(self.split, "comfy_python", return_value=None):
+            r = self.c.post("/api/sprites/detect?people=1", data=png((9, 9, 9), (100, 80)))
+        self.assertEqual(r.status_code, 503)
+        self.assertIn("OpenPose", r.get_json()["error"])
+
+    def test_detect_people_route_returns_boxes(self):
+        from unittest import mock
+        with mock.patch.object(self.split, "detect_people", return_value=[[1, 2, 30, 40]]):
+            j = self.c.post("/api/sprites/detect?people=1", data=png((9, 9, 9), (100, 80))).get_json()
+        self.assertEqual((j["boxes"], j["method"]), ([[1, 2, 30, 40]], "people"))
+
+    def test_transparent_images_are_flattened_onto_white(self):
+        img = Image.new("RGBA", (4, 1), (0, 0, 0, 0))            # transparent, with black stored underneath
+        img.putpixel((0, 0), (200, 10, 10, 255))
+        out = self.split.flat_rgb(img)
+        self.assertEqual((out.getpixel((0, 0)), out.getpixel((3, 0))), ((200, 10, 10), (255, 255, 255)))
+        self.assertEqual(self.split.flat_rgb(Image.new("RGB", (2, 2), (5, 6, 7))).getpixel((0, 0)), (5, 6, 7))
+
     def test_split_route_saves_one_sprite_per_box(self):
         from unittest import mock
         with mock.patch.object(cut, "cut_out_many", self.fake_cut), mock.patch.object(self.split, "cli_path", return_value=None):
