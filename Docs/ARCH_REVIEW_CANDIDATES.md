@@ -38,3 +38,32 @@ Remove the explicit `gc.collect()` call from `cut_out`. Rely on the `rembg` sess
 
 Benefits:
 Eliminates an unpredictable global side-effect from a per-request code path, reducing tail-latency spikes under concurrent load. `cut.py` becomes a pure image-processing utility with no assumptions about the hosting process's threading model, making it safe to reuse in scripts, tests, or single-threaded workers without dragging in GC-timing concerns.
+
+### AC-7 · Add `load_asset(kind, aid)` to server/core/store.py
+Strength: Strong
+Split-Depth: 1
+Files: server/core/store.py
+
+Problem:
+The HTTP layer (server/app.py) currently combines three concerns in its `_open` helper: resolving an asset's filesystem path (a store concern), reading the raw bytes (I/O), and decoding them into a PIL.Image via `cut.load` (a decoding concern). This means the storage abstraction is bypassed — callers must know the path layout, the file-extension convention, and the decoding step. A natural home for 'give me this asset as a decoded image' is the store module, which already owns `asset_path` and the directory structure. However, `server/core/cut.py` already imports `from . import store` at module level, so a top-level `from . import cut` in store.py would create a circular import. The function must therefore use a lazy (function-body) import of `cut`.
+
+Solution:
+Add a module-level function `load_asset(kind, aid)` to server/core/store.py, placed near `asset_path` (after it, before `list_assets`). The function: (1) calls `asset_path(kind, aid)` to get the path; (2) checks `os.path.isfile(p)` and returns `None` if the file is absent (matching the existing `_open` contract that `cut.composite` relies on to skip missing layers); (3) reads the file bytes with `open(p, 'rb').read()`; (4) performs a lazy `from . import cut` inside the function body to avoid the circular dependency with cut.py; (5) returns `cut.load(data)`. No new top-level imports are added to store.py. The function signature and return type (PIL.Image or None) match exactly what `cut.composite`'s `load_bg` / `load_sprite` callables expect.
+
+Benefits:
+The 'resolve path → read bytes → decode image' pipeline now lives in the storage layer where path resolution already resides. Any future caller (a CLI tool, a test, a different route) can obtain a decoded asset image with one call instead of re-implementing the three-step pattern. The lazy import keeps the existing `cut → store` dependency direction intact with no refactoring of cut.py.
+
+### AC-8 · Replace `_open` in scene_export with `store.load_asset` and remove `_open`
+Strength: Strong
+Split-Depth: 1
+Files: server/app.py
+Depends-On: AC-7
+
+Problem:
+The `scene_export` route calls `cut.composite(s, _open("backgrounds"), _open("sprites"))`, where `_open(kind)` is a local closure that does `store.asset_path(kind, aid)` → `os.path.isfile` → `open(p,'rb').read()` → `cut.load(...)`. This duplicates the storage-layer logic that `store.load_asset` (added in the preceding change) now provides. The `_open` helper is only called from `scene_export`; no other route or helper in app.py references it. The `cut` module import in app.py must remain because `_body_image`, `asset_upload`, `sprite_action`, and the `cut.composite` call all still use it directly.
+
+Solution:
+In the `scene_export` route, replace the line `frame = cut.composite(s, _open("backgrounds"), _open("sprites"))` with `frame = cut.composite(s, lambda aid: store.load_asset("backgrounds", aid), lambda aid: store.load_asset("sprites", aid))`. Then delete the entire `_open` function definition (the `def _open(kind):` block and its inner `def f(aid):` block, roughly 5 lines). Do not remove the `cut` import at the top of app.py — it is still used by `_body_image`, `asset_upload`, `sprite_action`, and the `cut.composite` call itself. No other lines in app.py need to change.
+
+Benefits:
+The HTTP layer no longer contains the 'resolve path, check existence, read bytes, decode' pattern for the export path; that concern is delegated to the store module. The `_open` closure is eliminated, reducing app.py's surface area and making the data flow in `scene_export` a single readable expression. Because `store.load_asset` returns `None` for missing assets (same contract as `_open`), `cut.composite`'s skip-missing-layer behaviour is preserved unchanged.
