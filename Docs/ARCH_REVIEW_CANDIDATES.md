@@ -38,3 +38,16 @@ Remove the explicit `gc.collect()` call from `cut_out`. Rely on the `rembg` sess
 
 Benefits:
 Eliminates an unpredictable global side-effect from a per-request code path, reducing tail-latency spikes under concurrent load. `cut.py` becomes a pure image-processing utility with no assumptions about the hosting process's threading model, making it safe to reuse in scripts, tests, or single-threaded workers without dragging in GC-timing concerns.
+
+### AC-4 · Duplicated server limit constant in client-side code
+Strength: Strong
+Files: web/crowd.js, test/crowd.test.js
+
+Problem:
+The `MAX_VARIANTS` limit (currently `8`) is hard-coded as a local constant in `web/crowd.js`, with a comment asserting it mirrors the server's `gen.MAX_VARIANTS`. The client-side parser depends on this local value to truncate user input before submission, and `test/crowd.test.js` independently hard-codes the same literal `8` in its assertions. Because the constant is not imported from or derived from the server module, any future change to the server's actual limit requires a manual, out-of-band update to both the client file and its test. If the server limit is raised or lowered, the client will either silently drop valid variants or forward invalid ones, and the test suite will not catch the mismatch unless someone remembers to update the literal there as well.
+
+Solution:
+Expose the server's limit through an API response header, a lightweight `/config` endpoint, or a shared build-time constant that is injected into the client bundle, so the client never carries its own copy. If the UMD/pure-function constraint makes a runtime fetch impractical, the pragmatic minimum is to extract the constant into a single shared module (e.g. `shared/limits.js`) that both `web/crowd.js` and `test/crowd.test.js` import, and add a CI assertion that the shared value equals `gen.MAX_VARIANTS` in the server package. Either approach removes the need for a human to remember a cross-boundary invariant.
+
+Benefits:
+A single source of truth (or a machine-verified sync) eliminates the silent-drift risk: changing the server limit no longer requires hunting down a second hard-coded literal and a third in a test. Future maintainers no longer need to know that an invisible coupling exists, and the test suite will fail loudly rather than pass while encoding a stale value.
