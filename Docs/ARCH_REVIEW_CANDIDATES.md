@@ -106,3 +106,16 @@ Add a `store.save_export(scene_id, image_bytes) -> str` method that encapsulates
 
 Benefits:
 The `app` layer depends only on the store's public contract, not its internal directory layout, so storage-strategy changes (database-backed assets, cloud storage, a different folder tree) are contained within the `store` module. The route handler becomes shorter and its intent clearer. It also makes it trivial to add export-path validation, size limits, or audit logging in one place inside the store rather than scattering that logic across every route that writes files.
+
+### AC-14 · `asset_image` route resolves asset file paths outside the store's public API
+Strength: Strong
+Files: server/app.py
+
+Problem:
+The `asset_image` handler (`@app.route("/api/<kind>/<aid>/image")`) calls `store.asset_path(kind, aid, orig=...)` and then independently checks `os.path.isfile(p)` before passing the result to `send_file(p, ...)`. This is the same "reach into the store's internal layout and do your own existence check" pattern that AC-10 identifies for the `scene_export` write path, but it lives in the *read* path. The store already exposes `store.get_meta`, `store.list_assets`, and `store.save_asset`; the fact that the app layer must know that `asset_path` returns a real filesystem path and must validate it with `os.path.isfile` means the routing layer is coupled to the store's on-disk representation. If the store's `asset_path` semantics change (e.g., it starts returning a URI, a lazy handle, or a path that is valid only after a `get_meta` call), this route breaks at runtime with a `FileNotFoundError` or `send_file` failure even though the store's public contract is unchanged. The `orig=...` query-flag branching also encodes a store-internal naming convention (original vs. processed) directly in the route handler.
+
+Solution:
+Add a store-level read accessor such as `store.read_asset(kind, aid, orig=False) -> bytes | None` (or `store.asset_bytes`) that encapsulates path resolution, the original/processed selection, and the existence check. The route handler then becomes: call the accessor, return 404 if `None`, else `send_file(io.BytesIO(data), mimetype="image/png")`. This removes `store.asset_path`, `os.path.isfile`, and the `orig` flag-handling from the routing layer, making the app depend only on the store's public contract and keeping all file-location knowledge inside `store`.
+
+Benefits:
+The read path and the write path (`asset_upload`, `sprite_replace`, `_sprite_action_step`) become symmetric — both go through the store's public API rather than the app hand-rolling path resolution and existence logic. Storage-strategy changes (cloud-backed assets, a different folder tree, a `DATA` rename) are contained entirely within `store`. The route handler shrinks and its intent (serve an asset image or 404) is explicit, reducing the surface area that must be updated when the store's internal layout evolves.
