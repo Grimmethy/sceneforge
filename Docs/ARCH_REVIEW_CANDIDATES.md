@@ -38,3 +38,32 @@ Remove the explicit `gc.collect()` call from `cut_out`. Rely on the `rembg` sess
 
 Benefits:
 Eliminates an unpredictable global side-effect from a per-request code path, reducing tail-latency spikes under concurrent load. `cut.py` becomes a pure image-processing utility with no assumptions about the hosting process's threading model, making it safe to reuse in scripts, tests, or single-threaded workers without dragging in GC-timing concerns.
+
+### AC-5 · Add read_asset to store module
+Strength: Strong
+Split-Depth: 1
+Files: server/core/store.py
+
+Problem:
+The HTTP layer (app.py, sprite_action) currently reaches into store.asset_path to get a file path, then does open(p, "rb").read() and os.path.isfile(p) itself. This leaks the store's on-disk layout (the .png / .orig.png naming, the directory structure) into the Flask route handler. There is no store-level function that says "give me the bytes of this asset (or its original)" and raises a domain error when the file is absent. The store already has asset_path, save_asset, get_meta, delete_asset, but no read counterpart.
+
+Solution:
+Add a module-level function read_asset(kind, aid, orig=False) to server/core/store.py, placed near the other asset functions (after save_asset or after asset_path). It should: (1) validate kind against KINDS, raising StoreError on mismatch; (2) call the existing asset_path(kind, aid, orig=orig) to resolve the path; (3) check os.path.isfile on that path and raise StoreError with a clear message (e.g. "no original file for <aid>" when orig=True, "no asset file for <aid>" otherwise) if the file is missing; (4) open the file in binary mode and return the bytes. No PIL, no cut import — the store stays a pure file/metadata layer. Add a one-line docstring stating the contract (returns bytes, raises StoreError if absent).
+
+Benefits:
+The store gains a symmetric read counterpart to its existing save_asset / get_meta / delete_asset. Any future caller (a new route, a background job, a test) can fetch asset bytes without knowing the .orig.png suffix convention or the directory layout. The function is small, pure, and testable with a temp directory.
+
+### AC-6 · Refactor sprite_action to use store.read_asset
+Strength: Strong
+Split-Depth: 1
+Files: server/app.py
+Depends-On: AC-5
+
+Problem:
+The sprite_action route handler currently does: cur, orig = store.asset_path("sprites", aid), store.asset_path("sprites", aid, orig=True) and then open(cur, "rb").read() / open(orig, "rb").read() / os.path.isfile(orig) inline. This couples the HTTP layer to the store's path-resolution internals. The store now (after the read_asset addition) offers a single call that returns the file bytes or raises StoreError, which the route can catch for the 409 "no original" case.
+
+Solution:
+In the sprite_action handler, replace the two store.asset_path calls and the three open(...).read() / os.path.isfile(...) expressions with store.read_asset calls: (a) "clean" branch: out = cut.keep_main_figure(cut.load(store.read_asset("sprites", aid))); (b) "restore" branch: wrap store.read_asset("sprites", aid, orig=True) in try/except store.StoreError, returning jsonify({"error": "no original kept for this sprite"}), 409 on failure, otherwise out = cut.load(data); (c) "recut" branch: try store.read_asset("sprites", aid, orig=True), fall back to store.read_asset("sprites", aid) on StoreError, then out = cut.cut_out(cut.load(data)). Remove the now-unused cur, orig = ... assignment line. Do not change the save_asset call, the get_meta existence check at the top, the 404 for unknown action, or any other route. The existing @app.errorhandler(store.StoreError) already maps uncaught StoreError to a 400 JSON response, which is acceptable for the "clean" and "recut" fallback paths (the file should exist since get_meta passed).
+
+Benefits:
+The route handler no longer imports or calls os.path.isfile, open, or store.asset_path for the read path — all file-location knowledge stays in the store. The diff is confined to the body of one function. The 409 semantic for "no original" is preserved. No other route or module is touched.
