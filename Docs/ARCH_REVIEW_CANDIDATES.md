@@ -39,6 +39,19 @@ Remove the explicit `gc.collect()` call from `cut_out`. Rely on the `rembg` sess
 Benefits:
 Eliminates an unpredictable global side-effect from a per-request code path, reducing tail-latency spikes under concurrent load. `cut.py` becomes a pure image-processing utility with no assumptions about the hosting process's threading model, making it safe to reuse in scripts, tests, or single-threaded workers without dragging in GC-timing concerns.
 
+### AC-4 · Duplicated server limit constant in client-side code
+Strength: Strong
+Files: web/crowd.js, test/crowd.test.js
+
+Problem:
+The `MAX_VARIANTS` limit (currently `8`) is hard-coded as a local constant in `web/crowd.js`, with a comment asserting it mirrors the server's `gen.MAX_VARIANTS`. The client-side parser depends on this local value to truncate user input before submission, and `test/crowd.test.js` independently hard-codes the same literal `8` in its assertions. Because the constant is not imported from or derived from the server module, any future change to the server's actual limit requires a manual, out-of-band update to both the client file and its test. If the server limit is raised or lowered, the client will either silently drop valid variants or forward invalid ones, and the test suite will not catch the mismatch unless someone remembers to update the literal there as well.
+
+Solution:
+Expose the server's limit through an API response header, a lightweight `/config` endpoint, or a shared build-time constant that is injected into the client bundle, so the client never carries its own copy. If the UMD/pure-function constraint makes a runtime fetch impractical, the pragmatic minimum is to extract the constant into a single shared module (e.g. `shared/limits.js`) that both `web/crowd.js` and `test/crowd.test.js` import, and add a CI assertion that the shared value equals `gen.MAX_VARIANTS` in the server package. Either approach removes the need for a human to remember a cross-boundary invariant.
+
+Benefits:
+A single source of truth (or a machine-verified sync) eliminates the silent-drift risk: changing the server limit no longer requires hunting down a second hard-coded literal and a third in a test. Future maintainers no longer need to know that an invisible coupling exists, and the test suite will fail loudly rather than pass while encoding a stale value.
+
 ### AC-5 · Add read_asset to store module
 Strength: Strong
 Split-Depth: 1
@@ -67,3 +80,29 @@ In the sprite_action handler, replace the two store.asset_path calls and the thr
 
 Benefits:
 The route handler no longer imports or calls os.path.isfile, open, or store.asset_path for the read path — all file-location knowledge stays in the store. The diff is confined to the body of one function. The 409 semantic for "no original" is preserved. No other route or module is touched.
+
+### AC-9 · Extract sprite_action business logic into a dedicated step helper
+Strength: Strong
+Files: server/app.py
+
+Problem:
+The `/api/sprites/<aid>/<action>` route handler inlines the full business logic for the `clean`, `restore`, and `recut` operations—reading the asset file, invoking the `cut` module, and writing the result back—directly in the routing layer. This duplicates the file-I/O and state-management pattern that the sibling `detect` and `split` routes already delegate to `_detect_step` and `_split_step` helpers. The inconsistency makes the `sprite_action` route harder to read (the handler mixes HTTP concerns with domain logic) and blocks straightforward adoption of the `?async=1` background-job pattern that the other heavy operations already support, because the work is not encapsulated in a callable step function that a job runner can invoke.
+
+Solution:
+Introduce a `_sprite_action_step(aid, action)` helper (or per-action helpers `_clean_step`, `_restore_step`, `_recut_step`) in `server/app.py` that contains the file read, `cut`-module call, and asset save. The route handler then reduces to argument validation, calling the step helper, and returning the JSON response—mirroring the existing `_detect_step` / `_split_step` pattern. The step helper is the unit a future async-job runner would enqueue, so no further refactoring is needed to add `?async=1` support.
+
+Benefits:
+The routing layer becomes uniformly thin across all sprite operations, making the codebase easier to navigate and reason about. Adding the `?async=1` background-job path later is a one-line change in the route (check the query param, enqueue the step helper) rather than a restructure of inline logic. The step helper also gives the job runner a single, well-defined callable to invoke, retry, or log against—concerns that are awkward to attach to a multi-line block buried inside a Flask route.
+
+### AC-10 · Route scene_export through a store-level save method
+Strength: Worth exploring
+Files: server/app.py
+
+Problem:
+The `scene_export` route constructs the export path by reaching into the `store` module's internal layout—`os.path.join(store.DATA, "exports")`—and then writes the PNG directly before passing the path to `send_file`. This couples the `app` layer to a specific attribute name (`DATA`) and a specific sub-directory convention (`"exports"`) that belong to the `store` module's implementation. If the store migrates to a different persistence backend, renames its data directory, or relocates exports, the `app` layer breaks with a `FileNotFoundError` at runtime, even though the store's public API has not changed.
+
+Solution:
+Add a `store.save_export(scene_id, image_bytes) -> str` method that encapsulates the directory resolution, ensures the target directory exists, writes the PNG file, and returns the filesystem path. The `scene_export` route then calls that single method to obtain the path and passes it to `send_file(path, mimetype="image/png", ...)` exactly as it does today, so the response remains a direct binary image download for all existing clients (including the iframe-embedded dashboard). All direct references to `store.DATA` are removed from the routing layer.
+
+Benefits:
+The `app` layer depends only on the store's public contract, not its internal directory layout, so storage-strategy changes (database-backed assets, cloud storage, a different folder tree) are contained within the `store` module. The route handler becomes shorter and its intent clearer. It also makes it trivial to add export-path validation, size limits, or audit logging in one place inside the store rather than scattering that logic across every route that writes files.
