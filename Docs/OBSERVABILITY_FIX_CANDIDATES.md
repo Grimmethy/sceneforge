@@ -22,3 +22,26 @@ Add `console.error('Silent error in split.js: ', e);` inside the `catch` block t
 
 Benefits:
 Once fixed, any unexpected error (e.g., server down, corrupted session, race condition) will be visible in the console (in dev tools or logs if the app is run in a monitored environment), allowing developers to investigate and respond. The session key deletion continues unaltered, so user experience and state management remain unchanged — only observability is improved.
+
+### AC-2 · PromptForge polling loop has no timeout or observability
+Strength: Strong
+Files: server/core/gen.py
+Snippet:
+```
+    pid = j.get("job_id") or j.get("id")
+    if not pid:
+        raise RuntimeError(j.get("error") or "PromptForge did not accept the job")
+    while True:
+        r = json.loads(_req(PF_URL, "/api/job/" + pid))
+        if r.get("status") == "done":
+            break
+```
+
+Problem:
+The `while True` polling loop in `generate()` (the block that calls `_req(PF_URL, "/api/job/" + pid)` and sleeps 3 s) exits only on status `"done"` (break) or `"error"`/`"failed"` (raise). If the PromptForge service returns any other status indefinitely — `"pending"`, `"queued"`, `"processing"`, or a missing/`None` status after an API-contract change — the loop polls forever with no maximum wait, no periodic log of the current status or elapsed time, and no way for the caller to distinguish "job is slow" from "job is stuck" from "network is dead." In a server context this ties up a worker thread with zero observability and no escape hatch.
+
+Solution:
+Add a wall-clock timeout (e.g. 300 s) measured from the first poll. On each iteration, if elapsed exceeds the limit, log the last-seen status and elapsed seconds via `logging.error` and raise `RuntimeError` carrying the job id and the timeout value. Additionally, emit a `logging.warning` heartbeat roughly every 30 s while the job is still in a non-terminal state, including the current status string and elapsed seconds. All primitives used (`time`, `logging`, `RuntimeError`) are already present in the file or in the Python stdlib; no new dependency is introduced.
+
+Benefits:
+A stuck or misbehaving PromptForge job now fails fast with a descriptive error the caller can catch and surface, instead of hanging a worker thread silently. Operators can see in the log exactly which job id was stuck, what status it was in, and how long it had been waiting, turning an unobservable infinite hang into a bounded, diagnosable failure.
