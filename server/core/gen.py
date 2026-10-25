@@ -107,14 +107,29 @@ def _no_props_character(name, condition, expression):
     return {"source": "custom", "name": name, "text": text, "expression": expression or "flat", "weight": 1, "outfit": _outfit(name), "colors": {}}, negative
 
 
+import logging
+logger = logging.getLogger(__name__)
+
+
 def generate(spec):
     """One PromptForge generation, synchronously: (png bytes, result). Raises RuntimeError."""
     j = json.loads(_req(PF_URL, "/api/generate", spec))
     pid = j.get("job_id") or j.get("id")
     if not pid:
         raise RuntimeError(j.get("error") or "PromptForge did not accept the job")
+    start = time.monotonic()
+    timeout_s = 300
+    last_heartbeat = start
+    last_status = "pending"
     while True:
+        if time.monotonic() - start > timeout_s:
+            logger.error("PromptForge job %s still %s after %ds; giving up", pid, last_status, int(time.monotonic() - start))
+            raise RuntimeError("PromptForge job %s timed out after %ds (last status: %s)" % (pid, timeout_s, last_status))
         r = json.loads(_req(PF_URL, "/api/job/" + pid))
+        last_status = r.get("status") or "unknown"
+        if time.monotonic() - last_heartbeat > 30 and last_status not in ("done", "error", "failed"):
+            logger.warning("PromptForge job %s still %s after %ds", pid, last_status, int(time.monotonic() - start))
+            last_heartbeat = time.monotonic()
         if r.get("status") == "done":
             break
         if r.get("status") in ("error", "failed") or r.get("error"):
