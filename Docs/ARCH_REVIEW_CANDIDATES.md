@@ -81,6 +81,36 @@ In the sprite_action handler, replace the two store.asset_path calls and the thr
 Benefits:
 The route handler no longer imports or calls os.path.isfile, open, or store.asset_path for the read path — all file-location knowledge stays in the store. The diff is confined to the body of one function. The 409 semantic for "no original" is preserved. No other route or module is touched.
 
+### AC-7 · Add `load_asset(kind, aid)` to server/core/store.py on top of `read_asset`
+Strength: Strong
+Split-Depth: 1
+Files: server/core/store.py
+Depends-On: AC-5 of the arch-review-ac-1 candidate set (adds `store.read_asset(kind, aid, orig=False)`, which returns the raw bytes and raises StoreError when the file is missing)
+
+Problem:
+The HTTP layer (server/app.py) combines three concerns in its `_open` helper: resolving an asset path, reading its bytes, and decoding them with `cut.load`. The storage module should own "give me this asset as a decoded image". `store.read_asset` (added by the arch-review-ac-1 candidate AC-5) already owns the first two steps, so a second loader that re-implements path resolution and file reading would duplicate it. `server/core/cut.py` imports `store` at module level, so store.py cannot import `cut` at the top (circular import); a function-body import is needed.
+
+Solution:
+Add `load_asset(kind, aid)` after `read_asset` in server/core/store.py: call `read_asset(kind, aid)`; if it raises StoreError because the file is absent return None (the contract `cut.composite`'s layer callables rely on to skip a missing layer; a StoreError for an unknown kind must still propagate); otherwise `from . import cut` inside the function and return `cut.load(data)`. Do not re-implement `asset_path` or open the file here. Add tests in test/ (unittest, same preamble as test/test_variants.py): decoded image for an existing asset, None for a missing one, StoreError for an unknown kind.
+
+Benefits:
+One read path (`read_asset`) and one decode step; callers get a decoded asset with a single call and the missing-layer behaviour is unchanged.
+
+### AC-8 · Replace `_open` in scene_export with `store.load_asset` and remove `_open`
+Strength: Strong
+Split-Depth: 1
+Files: server/app.py
+Depends-On: AC-7
+
+Problem:
+`scene_export` calls `cut.composite(s, _open("backgrounds"), _open("sprites"))`, where `_open(kind)` (server/app.py, about line 396) is a closure that resolves the asset path, checks it exists, reads the bytes and decodes with `cut.load`. That duplicates what `store.load_asset` (AC-7, built on `store.read_asset`) provides. `_open` is used only by `scene_export`. The `cut` import in app.py must stay: `_body_image`, `asset_upload`, `sprite_action` and `cut.composite` still use it.
+
+Solution:
+In `scene_export` pass `lambda aid: store.load_asset("backgrounds", aid)` and `lambda aid: store.load_asset("sprites", aid)` to `cut.composite` and delete the `_open` function. Change nothing else in app.py. Run the sceneforge suite (`.venv/bin/python -m unittest discover -s test`) and confirm the scene-export test still composites with a missing layer skipped.
+
+Benefits:
+The export path no longer repeats the resolve/read/decode pattern and `_open` disappears.
+
 ### AC-9 · Extract sprite_action business logic into a dedicated step helper
 Strength: Strong
 Files: server/app.py
