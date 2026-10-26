@@ -200,11 +200,10 @@ $('splitSave').onclick = async () => {
   if (!keep.length) { $('splitSaveStatus').textContent = 'tick at least one'; return; }
   $('splitSave').disabled = true; $('splitSaveStatus').textContent = 'saving…';
   try {
-    const ids = [];
-    for (const i of keep) {
+    const ids = await Promise.all(keep.map(async (i) => {
       const name = document.querySelector(`.spName[data-i="${i}"]`).value.trim() || SP.preview[i].name;
-      ids.push((await api(`/api/sprites/upload?name=${encodeURIComponent(name)}`, await (await fetch(SP.preview[i].png)).blob())).id);
-    }
+      return (await api(`/api/sprites/upload?name=${encodeURIComponent(name)}`, await (await fetch(SP.preview[i].png)).blob())).id;
+    }));
     S.fresh = new Set(ids);                       // ringed + tagged "new" in the library until the page is reloaded
     if (typeof loadAssets === 'function') await loadAssets();
     const msg = keep.length + ' sprite' + (keep.length > 1 ? 's' : '') + ' saved to the library';

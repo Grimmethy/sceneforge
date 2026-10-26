@@ -96,6 +96,17 @@ def save_asset(kind, png_bytes, name, meta=None, orig_bytes=None, aid=None):
     return m
 
 
+def read_asset(kind, aid, orig=False):
+    """Return the raw bytes of the stored asset (or its original) for kind/aid; raise StoreError if the file does not exist."""
+    if kind not in KINDS:
+        raise StoreError("unknown asset kind: %r" % (kind,))
+    p = asset_path(kind, aid, orig=orig)
+    if not os.path.isfile(p):
+        raise StoreError("no %s file for %s" % ("original" if orig else "asset", aid))
+    with open(p, "rb") as fh:
+        return fh.read()
+
+
 def update_meta(kind, aid, **fields):
     with _lock:
         m = get_meta(kind, aid)

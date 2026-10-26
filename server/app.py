@@ -350,23 +350,29 @@ def regenerate_save(jid):
                                                          "seed": j.get("seed")}, orig_bytes=png))
 
 
-@app.route("/api/sprites/<aid>/<action>", methods=["POST"])
-def sprite_action(aid, action):
+def _sprite_action_step(aid, action):
+    """-> (payload, http status). Shared by the direct route and (future) background job."""
     if not store.get_meta("sprites", aid):
-        return jsonify({"error": "not found"}), 404
+        return {"error": "not found"}, 404
     cur, orig = store.asset_path("sprites", aid), store.asset_path("sprites", aid, orig=True)
     if action == "clean":
         out = cut.keep_main_figure(cut.load(open(cur, "rb").read()))
     elif action == "restore":
         if not os.path.isfile(orig):
-            return jsonify({"error": "no original kept for this sprite"}), 409
+            return {"error": "no original kept for this sprite"}, 409
         out = cut.load(open(orig, "rb").read())
     elif action == "recut":
         out = cut.cut_out(cut.load(open(orig if os.path.isfile(orig) else cur, "rb").read()))
     else:
-        return jsonify({"error": "unknown action"}), 404
+        return {"error": "unknown action"}, 404
     store.save_asset("sprites", cut.to_png(out), None, {"edited": action != "restore"}, aid=aid)
-    return jsonify(store.get_meta("sprites", aid))
+    return store.get_meta("sprites", aid), 200
+
+
+@app.route("/api/sprites/<aid>/<action>", methods=["POST"])
+def sprite_action(aid, action):
+    payload, code = _sprite_action_step(aid, action)
+    return jsonify(payload), code
 
 
 # scenes -----------------------------------------------------------------------------------------
