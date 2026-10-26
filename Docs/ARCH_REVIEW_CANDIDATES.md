@@ -106,3 +106,60 @@ Add a `store.save_export(scene_id, image_bytes) -> str` method that encapsulates
 
 Benefits:
 The `app` layer depends only on the store's public contract, not its internal directory layout, so storage-strategy changes (database-backed assets, cloud storage, a different folder tree) are contained within the `store` module. The route handler becomes shorter and its intent clearer. It also makes it trivial to add export-path validation, size limits, or audit logging in one place inside the store rather than scattering that logic across every route that writes files.
+
+### AC-11 · Create shared/limits.js as the single source of truth for MAX_VARIANTS
+Strength: Strong
+Split-Depth: 1
+Files: shared/limits.js
+
+Problem:
+Both web/crowd.js and test/crowd.test.js independently hard-code the variant-limit constant (a local `const MAX_VARIANTS = 8` in the IIFE, and a bare literal `8` in the test assertion `assert.equal(parseCrowd(ten).length, 8)`). There is no shared module that both can import, so if the server's limit ever changes, two (or more) client-side copies must be found and updated by hand. The project's existing convention is UMD-style IIFE files that attach to a global in the browser and export via `module.exports` in Node (see web/crowd.js).
+
+Solution:
+Create a new file `shared/limits.js` using the same UMD IIFE pattern as `web/crowd.js`. The file defines `const MAX_VARIANTS = 8;` and exports it as `{MAX_VARIANTS}` via `module.exports` in Node, or attaches it as `root.SFLimits = {MAX_VARIANTS}` in the browser. The file is dependency-free (no imports) so it can be loaded as a plain `<script>` tag before `web/crowd.js` in the page, and `require`d by both `web/crowd.js` and the test runner.
+
+Benefits:
+Establishes a single, named source of truth for the variant limit that both the client bundle and the test suite can import, eliminating the duplicated literal and making future limit changes a one-line edit in one file.
+
+### AC-12 · Source MAX_VARIANTS in web/crowd.js from shared/limits.js
+Strength: Strong
+Split-Depth: 1
+Files: web/crowd.js
+Depends-On: AC-11
+
+Problem:
+`web/crowd.js` currently declares `const MAX_VARIANTS = 8;   // the server's limit (gen.MAX_VARIANTS)` as a local inside its IIFE. This is a duplicated copy of the value that now lives in `shared/limits.js` (created by the preceding candidate). The file must be updated to read the constant from the shared module instead of defining it locally, so that the single source of truth is actually used by the production code path.
+
+Solution:
+Inside the IIFE in `web/crowd.js`, replace the line `const MAX_VARIANTS = 8;   // the server's limit (gen.MAX_VARIANTS)` with a conditional read: `const MAX_VARIANTS = (typeof require === 'function') ? require('../shared/limits.js').MAX_VARIANTS : root.SFLimits.MAX_VARIANTS;`. In Node (tests, SSR) the `require` branch resolves the shared module; in the browser the `root.SFLimits` global is set by loading `shared/limits.js` as a `<script>` before `web/crowd.js`. All existing use-sites (`if (out.length >= MAX_VARIANTS) break;` and the `api` export) remain unchanged because the binding name is the same.
+
+Benefits:
+The production client code now reads the limit from the shared module rather than a local literal, so a single edit to `shared/limits.js` propagates to the browser bundle, the Node test environment, and any future consumer without touching `web/crowd.js` again.
+
+### AC-13 · Import MAX_VARIANTS from shared/limits.js in test/crowd.test.js and replace the bare literal
+Strength: Strong
+Split-Depth: 1
+Files: test/crowd.test.js
+Depends-On: AC-11
+
+Problem:
+`test/crowd.test.js` currently destructures `MAX_VARIANTS` from `require('../web/crowd.js')` and also hard-codes the literal `8` in the assertion `assert.equal(parseCrowd(ten).length, 8)`. The test should assert against the shared constant directly (from `shared/limits.js`) rather than through the re-export in `web/crowd.js`, and the bare `8` should be replaced with the imported constant so the test cannot silently encode a stale value.
+
+Solution:
+In `test/crowd.test.js`: (1) Change the existing import line from `const {parseCrowd, failureSummary, MAX_VARIANTS} = require('../web/crowd.js');` to `const {parseCrowd, failureSummary} = require('../web/crowd.js');`. (2) Add a new line `const {MAX_VARIANTS} = require('../shared/limits.js');` immediately after. (3) In the test `'parseCrowd: capped at 8 lines (the server limit) and extra | fields are ignored'`, change `assert.equal(parseCrowd(ten).length, 8);` to `assert.equal(parseCrowd(ten).length, MAX_VARIANTS);`. The existing `assert.equal(MAX_VARIANTS, 8);` line is retained as a regression guard on the shared module's value.
+
+Benefits:
+The test now validates against the shared constant directly, and the bare literal `8` is eliminated from the assertion. If the limit ever changes in `shared/limits.js`, the test automatically tracks the new value instead of failing on a stale hard-coded number.
+
+### AC-14 · `asset_image` route resolves asset file paths outside the store's public API
+Strength: Strong
+Files: server/app.py
+
+Problem:
+The `asset_image` handler (`@app.route("/api/<kind>/<aid>/image")`) calls `store.asset_path(kind, aid, orig=...)` and then independently checks `os.path.isfile(p)` before passing the result to `send_file(p, ...)`. This is the same "reach into the store's internal layout and do your own existence check" pattern that AC-10 identifies for the `scene_export` write path, but it lives in the *read* path. The store already exposes `store.get_meta`, `store.list_assets`, and `store.save_asset`; the fact that the app layer must know that `asset_path` returns a real filesystem path and must validate it with `os.path.isfile` means the routing layer is coupled to the store's on-disk representation. If the store's `asset_path` semantics change (e.g., it starts returning a URI, a lazy handle, or a path that is valid only after a `get_meta` call), this route breaks at runtime with a `FileNotFoundError` or `send_file` failure even though the store's public contract is unchanged. The `orig=...` query-flag branching also encodes a store-internal naming convention (original vs. processed) directly in the route handler.
+
+Solution:
+Add a store-level read accessor such as `store.read_asset(kind, aid, orig=False) -> bytes | None` (or `store.asset_bytes`) that encapsulates path resolution, the original/processed selection, and the existence check. The route handler then becomes: call the accessor, return 404 if `None`, else `send_file(io.BytesIO(data), mimetype="image/png")`. This removes `store.asset_path`, `os.path.isfile`, and the `orig` flag-handling from the routing layer, making the app depend only on the store's public contract and keeping all file-location knowledge inside `store`.
+
+Benefits:
+The read path and the write path (`asset_upload`, `sprite_replace`, `_sprite_action_step`) become symmetric — both go through the store's public API rather than the app hand-rolling path resolution and existence logic. Storage-strategy changes (cloud-backed assets, a different folder tree, a `DATA` rename) are contained entirely within `store`. The route handler shrinks and its intent (serve an asset image or 404) is explicit, reducing the surface area that must be updated when the store's internal layout evolves.
