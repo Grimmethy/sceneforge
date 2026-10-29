@@ -107,6 +107,18 @@ def read_asset(kind, aid, orig=False):
         return fh.read()
 
 
+def load_asset(kind, aid):
+    """Return a decoded asset (PIL Image) for kind/aid, or None if the file is absent.
+    Raises StoreError for unknown kinds (the same StoreError `read_asset` raises)."""
+    if kind not in KINDS:
+        raise StoreError("unknown asset kind: %r" % (kind,))
+    p = asset_path(kind, aid)
+    if not os.path.isfile(p):
+        return None
+    from . import cut
+    return cut.load(read_asset(kind, aid))
+
+
 def update_meta(kind, aid, **fields):
     with _lock:
         m = get_meta(kind, aid)
