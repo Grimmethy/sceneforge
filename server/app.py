@@ -446,11 +446,10 @@ def scene_export(sid):
         return jsonify({"error": "not found"}), 404
     s = store.clean_scene(s)
     frame = cut.composite(s, _open("backgrounds"), _open("sprites"))
-    d = os.path.join(store.DATA, "exports")
-    os.makedirs(d, exist_ok=True)
-    path = os.path.join(d, sid + ".png")
-    frame.save(path, "PNG")
-    return send_file(path, mimetype="image/png", download_name=sid + ".png", as_attachment=request.args.get("download") == "1")
+    buf = io.BytesIO()
+    frame.save(buf, "PNG")
+    buf.seek(0)
+    return send_file(buf, mimetype="image/png", download_name=sid + ".png", as_attachment=request.args.get("download") == "1")
 
 
 if __name__ == "__main__":
