@@ -82,6 +82,49 @@ class AppTest(unittest.TestCase):
         cur = Image.open(io.BytesIO(self.c.get("/api/sprites/%s/image" % sid).data))
         self.assertEqual(cur.getpixel((5, 5))[3], 255)
 
+    def test_concurrent_exports_no_collision(self):
+        """Two threads exporting the same scene must not collide: each gets a valid PNG, and no
+        file is left behind in data/exports (the composite is rendered into an in-memory buffer)."""
+        import threading
+        bid = self.c.post("/api/backgrounds/upload?name=Field", data=png((10, 120, 10), (320, 180))).get_json()["id"]
+        sid = self.c.post("/api/sprites/upload?name=Goat", data=png((200, 0, 0, 255), (40, 100), "RGBA")).get_json()["id"]
+        sc = self.c.post("/api/scenes", json={"name": "Test"}).get_json()
+        sc.update(background={"id": bid}, width=320, height=180,
+                  layers=[{"id": "a", "sprite": sid, "x": 0.5, "y": 0.9, "h": 0.5}])
+        saved = self.c.put("/api/scenes/" + sc["id"], json=sc).get_json()
+        self.assertEqual(saved.get("width"), 320)
+        self.assertEqual(saved.get("height"), 180)
+        scene_id = sc["id"]
+
+        results = []
+        errors = []
+
+        def export():
+            try:
+                r = self.c.post("/api/scenes/%s/export" % scene_id)
+                results.append(r)
+            except Exception as e:
+                errors.append(e)
+
+        t1 = threading.Thread(target=export)
+        t2 = threading.Thread(target=export)
+        t1.start()
+        t2.start()
+        t1.join()
+        t2.join()
+
+        self.assertEqual(len(errors), 0, "No errors during concurrent export: %s" % errors)
+        self.assertEqual(len(results), 2)
+        for r in results:
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.headers.get("Content-Type"), "image/png")
+            img = Image.open(io.BytesIO(r.data)).convert("RGB")
+            self.assertEqual(img.size, (320, 180))
+
+        exports_dir = os.path.join(forge.store.DATA, "exports")
+        self.assertFalse(os.path.exists(exports_dir),
+                         "data/exports/ must not be created (rendering is in-memory): %s" % os.listdir(exports_dir) if os.path.exists(exports_dir) else "")
+
 
 class CutTest(unittest.TestCase):
     def test_keep_main_figure_drops_far_blob_keeps_near_small_one(self):
