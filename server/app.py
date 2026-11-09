@@ -15,6 +15,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from flask import Flask, jsonify, request, send_file, send_from_directory  # noqa: E402
+from PIL import Image  # noqa: E402
 
 from core import arrange, cut, gen, poses, split, store, work  # noqa: E402
 
@@ -51,7 +52,7 @@ INFO = {
         {"method": "POST", "path": "/api/sprites/<id>/clean|recut|restore", "desc": "keep main figure / re-run cut-out / undo manual edits"},
         {"method": "GET", "path": "/api/jobs/<id>", "desc": "generation job progress"},
         {"method": "GET|POST", "path": "/api/scenes", "desc": "list / save scenes"},
-        {"method": "POST", "path": "/api/scenes/<id>/export", "desc": "composite on the server -> PNG"},
+        {"method": "POST", "path": "/api/scenes/<id>/export", "desc": "composite on the server -> PNG; ?crop=x,y,w,h (fractions of the scene) exports just that window (a camera on a bigger scene), ?size=WxH resizes to exactly that; POST ?save=1 also writes exports/<scene id>.png, or exports/<scene id>--<name>.png with ?name=<shot> so several shots of one scene sit side by side"},
         {"method": "POST", "path": "/api/scenes/<id>/arrange", "desc": "{mode:'surround', focal, radius, depth, arc_start, arc_end, depth_scale, facing, min_gap}: fan the other layers around one; figures on the same row that would overlap are pushed apart (min_gap, a fraction of the width, default 0.02)"},
     ],
 }
@@ -539,20 +540,58 @@ def scene_arrange(sid):
     return jsonify(store.save_scene(arrange.surround(s, focal, facing=facing, aspects=aspects, min_gap=gap, scales=_scales(s), **nums)))
 
 
+_SHOT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,40}$")
+
+
+def _crop_box(arg, W, H):
+    """`crop=x,y,w,h` (fractions of the scene) -> the pixel box (left, top, right, bottom). StoreError naming crop when it is not a window inside the scene."""
+    try:
+        v = [float(t) for t in arg.split(",")]
+    except ValueError:
+        v = []
+    if len(v) != 4 or not all(math.isfinite(t) for t in v):
+        raise store.StoreError("crop must be four numbers x,y,w,h (fractions of the scene): %r" % arg)
+    x, y, w, h = v
+    eps = 1e-9
+    if x < 0 or y < 0 or w <= 0 or h <= 0 or x + w > 1 + eps or y + h > 1 + eps:
+        raise store.StoreError("crop must lie inside the scene (x,y >= 0, w,h > 0, x+w <= 1, y+h <= 1): %r" % arg)
+    l, t = round(x * W), round(y * H)
+    return l, t, max(l + 1, min(W, round((x + w) * W))), max(t + 1, min(H, round((y + h) * H)))
+
+
+def _size_arg(arg):
+    m = re.match(r"^(\d{1,5})x(\d{1,5})$", arg or "")
+    if not m or not all(16 <= int(g) <= 4096 for g in m.groups()):
+        raise store.StoreError("size must be WxH with each side 16 to 4096: %r" % arg)
+    return int(m.group(1)), int(m.group(2))
+
+
 @app.route("/api/scenes/<sid>/export", methods=["POST", "GET"])
 def scene_export(sid):
     s = store.get_scene(sid)
     if not s:
         return jsonify({"error": "not found"}), 404
     s = store.clean_scene(s)
+    crop, size = request.args.get("crop"), request.args.get("size")
+    name = request.args.get("name")
+    save = request.method == "POST" and request.args.get("save") == "1"
+    box = _crop_box(crop, s["width"], s["height"]) if crop is not None else None
+    wh = _size_arg(size) if size is not None else None
+    if save and name is not None and not _SHOT_NAME.match(name):
+        raise store.StoreError("name must be letters, digits, _ or - (1 to 41 characters, starting with a letter or digit): %r" % name)
     frame = cut.composite(s, _open("backgrounds"), _open("sprites"), scales=_scales(s))
+    if box:
+        frame = frame.crop(box)
+    if wh and wh != frame.size:
+        frame = frame.resize(wh, Image.LANCZOS)
     buf = io.BytesIO()
     frame.save(buf, "PNG")
-    if request.method == "POST" and request.args.get("save") == "1":
+    if save:
         # Explicit save for VideoForge's still picker: atomic (temp file in the same folder, then
         # os.replace) so concurrent saves of one scene never leave a torn file. Plain export writes nothing.
+        stem = sid if name is None else "%s--%s" % (sid, name)
         d = store._dir("exports")
-        final = os.path.join(d, sid + ".png")
+        final = os.path.join(d, stem + ".png")
         tmp = "%s.%d.%s.tmp" % (final, os.getpid(), os.urandom(4).hex())
         try:
             with open(tmp, "wb") as f:
@@ -561,7 +600,7 @@ def scene_export(sid):
         finally:
             if os.path.exists(tmp):
                 os.remove(tmp)
-        return jsonify({"ok": True, "path": "exports/" + sid + ".png", "name": sid,
+        return jsonify({"ok": True, "path": "exports/" + stem + ".png", "name": stem,
                         "width": frame.size[0], "height": frame.size[1]})
     buf.seek(0)
     return send_file(buf, mimetype="image/png", download_name=sid + ".png", as_attachment=request.args.get("download") == "1")
