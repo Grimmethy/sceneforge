@@ -47,6 +47,7 @@ INFO = {
         {"method": "PUT", "path": "/api/sprites/<id>/image", "desc": "replace a sprite with an edited PNG (eraser)"},
         {"method": "POST", "path": "/api/sprites/<id>/regenerate", "desc": "{prompt, denoise 0.3-0.9 (0.55), pose (hold the pose with OpenPose)} -> {job_id}: redraw the whole sprite through PromptForge img2img with the sprite as the reference, then cut it out; /api/jobs/<id> reports the stage, /api/regenerate/<job>/image previews it, POST /api/regenerate/<job>/save {name} keeps it as a NEW sprite (meta.parent = the original)"},
         {"method": "POST", "path": "/api/sprites/<id>/suggest", "desc": "{hint?} -> {id}: CharacterForge has Agent Manager describe the sprite (vision model) and write a redraw prompt + which existing character it is (ablated writer model); GET /api/suggest/<id> -> {status: describing|writing|done|error, proposal{match, confidence, reason, name, species, species_phrase, outfit, prompt, negative}}"},
+        {"method": "POST", "path": "/api/sprites/<id>/monochrome", "desc": "{contrast 0.5-3 (1.2), name?} -> the NEW sprite's meta: a black-and-white copy (greyscale, contrast about mid grey, alpha kept) linked by meta.parent, keeping scale and origin; the original is untouched"},
         {"method": "POST", "path": "/api/sprites/<id>/clean|recut|restore", "desc": "keep main figure / re-run cut-out / undo manual edits"},
         {"method": "GET", "path": "/api/jobs/<id>", "desc": "generation job progress"},
         {"method": "GET|POST", "path": "/api/scenes", "desc": "list / save scenes"},
@@ -415,6 +416,26 @@ def regenerate_save(jid):
     name = (request.get_json(silent=True) or {}).get("name") or ("%s-regen" % parent.get("name", "sprite"))
     return jsonify(store.save_asset("sprites", png, name, {"source": "regenerated", "parent": j["sprite"], "params": j["params"],
                                                          "seed": j.get("seed")}, orig_bytes=png))
+
+
+@app.route("/api/sprites/<aid>/monochrome", methods=["POST"])
+def sprite_monochrome(aid):
+    """A greyscale copy of a sprite as a NEW sprite linked back by `parent` (the original is untouched); keeps its scale and origin."""
+    meta = store.get_meta("sprites", aid)
+    if not meta:
+        return jsonify({"error": "not found"}), 404
+    b = request.get_json(silent=True) or {}
+    contrast = b.get("contrast", 1.2)
+    if isinstance(contrast, bool) or not isinstance(contrast, (int, float)) or not math.isfinite(contrast) or not 0.5 <= contrast <= 3:
+        raise store.StoreError("contrast must be a number from 0.5 to 3: %r" % (contrast,))
+    contrast = float(contrast)
+    name = str(b.get("name") or "").strip()[:80] or ("%s B&W" % meta.get("name", aid))
+    png = cut.to_png(cut.monochrome(cut.load(store.read_asset("sprites", aid)), contrast))
+    new = {"source": "monochrome", "parent": aid, "contrast": contrast}
+    for k in ("scale", "origin"):
+        if meta.get(k) is not None:
+            new[k] = meta[k]
+    return jsonify(store.save_asset("sprites", png, name, new, orig_bytes=png))
 
 
 def _sprite_action_step(aid, action):
