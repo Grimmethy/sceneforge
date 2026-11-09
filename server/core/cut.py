@@ -24,6 +24,14 @@ def to_png(img):
     return buf.getvalue()
 
 
+def monochrome(rgba, contrast=1.2):
+    """A black-and-white copy of an RGBA sprite: luminance greyscale with contrast about mid grey, the alpha channel kept exactly."""
+    rgba = rgba.convert("RGBA")
+    grey = rgba.convert("L").point(lambda v: max(0, min(255, int(round((v - 128) * contrast + 128)))))
+    out = Image.merge("RGBA", (grey, grey, grey, rgba.split()[3]))
+    return out
+
+
 def cut_out(img):
     """RGB on a plain ground -> RGBA with the character alone."""
     return cut_out_many([img])[0]
