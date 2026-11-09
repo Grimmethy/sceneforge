@@ -28,7 +28,9 @@ class AppTest(unittest.TestCase):
         r = self.c.post("/api/backgrounds/upload?name=Field", data=png((10, 120, 10), (200, 100)))
         self.assertEqual(r.status_code, 200)
         bid = r.get_json()["id"]
-        self.assertEqual(self.c.get("/api/backgrounds").get_json()[0]["id"], bid)
+        listed = {x["id"]: x for x in self.c.get("/api/backgrounds").get_json()}
+        self.assertIn(bid, listed)
+        self.assertEqual(listed[bid]["name"], "Field")
         self.assertEqual(self.c.get("/api/backgrounds/%s/image" % bid).status_code, 200)
         s = self.c.post("/api/sprites/upload?name=Goat", data=png((200, 0, 0, 255), (40, 100), "RGBA")).get_json()
         self.assertEqual(self.c.get("/api/sprites/%s/image" % s["id"]).status_code, 200)
