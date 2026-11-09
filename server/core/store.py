@@ -119,12 +119,14 @@ def load_asset(kind, aid):
     return cut.load(read_asset(kind, aid))
 
 
-def update_meta(kind, aid, **fields):
+def update_meta(kind, aid, drop=(), **fields):
     with _lock:
         m = get_meta(kind, aid)
         if not m:
             raise StoreError("unknown %s" % kind[:-1])
         m.update(fields)
+        for k in drop:
+            m.pop(k, None)
         _write_json(os.path.join(_dir(kind), aid + ".json"), m)
     return m
 

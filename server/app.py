@@ -38,6 +38,7 @@ INFO = {
     "routes": [
         {"method": "GET", "path": "/api/options", "desc": "characters, conditions, expressions, styles, poses for the forms"},
         {"method": "GET", "path": "/api/backgrounds | /api/sprites", "desc": "asset library"},
+        {"method": "PATCH", "path": "/api/backgrounds|sprites/<id>", "desc": "{name?, origin?}: rename, and/or record where the asset came from in another forge, origin {forge, slug, file?} (null clears it); shows in the asset's meta"},
         {"method": "POST", "path": "/api/backgrounds|sprites/generate", "desc": "PromptForge job -> {job_id}"},
         {"method": "POST", "path": "/api/backgrounds|sprites/upload?name=", "desc": "raw image body (sprites: ?cutout=1 to cut out)"},
         {"method": "POST", "path": "/api/sprites/detect", "desc": "image body -> boxes of the separate figures in it; ?people=1 finds one box per person with OpenPose instead (CPU, a minute or two, for crowds whose figures touch)"},
@@ -169,16 +170,54 @@ def asset_image(kind, aid):
     return send_file(p, mimetype="image/png")
 
 
+_ORIGIN_RE = {"forge": re.compile(r"^[a-z][a-z0-9_-]{0,30}$"), "slug": re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$"),
+              "file": re.compile(r"^[A-Za-z0-9][A-Za-z0-9_./-]{0,200}$")}
+
+
+def _check_origin(o):
+    """Validate an asset's `origin` {forge, slug, file?}: where in another forge it came from. None clears it."""
+    if o is None:
+        return None
+    if not isinstance(o, dict):
+        raise store.StoreError("origin must be an object {forge, slug, file?} or null")
+    extra = sorted(set(o) - set(_ORIGIN_RE))
+    if extra:
+        raise store.StoreError("origin has unknown key(s): %s" % ", ".join(extra))
+    out = {}
+    for k, rx in _ORIGIN_RE.items():
+        if k not in o:
+            if k == "file":
+                continue
+            raise store.StoreError("origin.%s is required" % k)
+        v = o[k]
+        if not isinstance(v, str) or not rx.match(v) or (k == "file" and ".." in v.split("/")):
+            raise store.StoreError("origin.%s is not valid: %r" % (k, v))
+        out[k] = v
+    return out
+
+
 @app.route("/api/<kind>/<aid>", methods=["PATCH", "DELETE"])
 def asset_edit(kind, aid):
     _kind(kind)
     if request.method == "DELETE":
         store.delete_asset(kind, aid)
         return jsonify({"ok": True})
-    name = str((request.get_json(silent=True) or {}).get("name") or "").strip()
-    if not name:
+    body = request.get_json(silent=True) or {}
+    name = str(body.get("name") or "").strip()
+    has_origin = "origin" in body
+    if not name and not has_origin:
         raise store.StoreError("name is required")
-    return jsonify(store.update_meta(kind, aid, name=name[:80]))
+    fields = {}
+    if name:
+        fields["name"] = name[:80]
+    if has_origin:
+        origin = _check_origin(body["origin"])
+        if origin is None:
+            if not store.get_meta(kind, aid):
+                raise store.StoreError("unknown %s" % kind[:-1])
+            return jsonify(store.update_meta(kind, aid, drop=("origin",), **fields))
+        fields["origin"] = origin
+    return jsonify(store.update_meta(kind, aid, **fields))
 
 
 @app.route("/api/<kind>/generate", methods=["POST"])
