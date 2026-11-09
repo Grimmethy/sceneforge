@@ -169,6 +169,9 @@ def background_spec(p):
             "width": int(p.get("width") or 1344), "height": int(p.get("height") or 768)}
 
 
+MAX_TEXT = 1500
+
+
 def sprite_spec(p):
     name = str(p.get("character") or "").strip()
     if not name:
@@ -176,7 +179,15 @@ def sprite_spec(p):
     pose = p.get("pose") or "stand"
     action = str(p.get("action") or "").strip()
     extra_negative = ""
-    if p.get("no_props"):   # the character without what it holds (whip, stone block...), as raw keywords, not a preset
+    text = str(p.get("text") or "").strip()      # the character's look given directly (an outfit CharacterForge does not have), instead of a preset
+    if len(text) > MAX_TEXT:
+        raise ValueError("text is too long (%d characters at most)" % MAX_TEXT)
+    if text and p.get("no_props"):
+        raise ValueError("text and no_props cannot be combined")
+    if text:
+        character = {"source": "custom", "name": name, "text": text, "expression": p.get("expression") or "flat", "weight": 1,
+                     "outfit": {}, "colors": {}}
+    elif p.get("no_props"):   # the character without what it holds (whip, stone block...), as raw keywords, not a preset
         character, extra_negative = _no_props_character(name, p.get("condition"), p.get("expression"))
     else:
         character = {"source": "preset", "name": name, "condition": p.get("condition") or "",
