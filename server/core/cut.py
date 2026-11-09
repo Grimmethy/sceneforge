@@ -103,9 +103,9 @@ def _shadow(size, cx, cy, w):
     return sh.filter(ImageFilter.GaussianBlur(max(4, eh)))
 
 
-def composite(scene, load_bg, load_sprite):
+def composite(scene, load_bg, load_sprite, scales=None):
     """Render a cleaned scene dict to an RGB image. `load_bg(id)` / `load_sprite(id)` return PIL images
-    (or None when the asset is gone, in which case that layer is skipped)."""
+    (or None when the asset is gone, in which case that layer is skipped). `scales` {sprite id: factor} multiplies a layer's h (default 1.0)."""
     W, H = scene["width"], scene["height"]
     bg = load_bg(scene["background"]["id"]) if scene.get("background") else None
     frame = cover(bg.convert("RGB"), (W, H)) if bg else Image.new("RGB", (W, H), (214, 208, 196))
@@ -118,7 +118,7 @@ def composite(scene, load_bg, load_sprite):
             spr = crop_to_content(spr.convert("RGBA"))
         except ValueError:  # fully erased sprite
             continue
-        hpx = max(1, int(ly["h"] * H))
+        hpx = max(1, int(ly["h"] * (scales or {}).get(ly["sprite"], 1.0) * H))
         spr = spr.resize((max(1, round(spr.width * hpx / spr.height)), hpx), Image.LANCZOS)
         if ly["flip"]:
             spr = spr.transpose(Image.FLIP_LEFT_RIGHT)
