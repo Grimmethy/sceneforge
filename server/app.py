@@ -448,6 +448,21 @@ def scene_export(sid):
     frame = cut.composite(s, _open("backgrounds"), _open("sprites"))
     buf = io.BytesIO()
     frame.save(buf, "PNG")
+    if request.method == "POST" and request.args.get("save") == "1":
+        # Explicit save for VideoForge's still picker: atomic (temp file in the same folder, then
+        # os.replace) so concurrent saves of one scene never leave a torn file. Plain export writes nothing.
+        d = store._dir("exports")
+        final = os.path.join(d, sid + ".png")
+        tmp = "%s.%d.%s.tmp" % (final, os.getpid(), os.urandom(4).hex())
+        try:
+            with open(tmp, "wb") as f:
+                f.write(buf.getvalue())
+            os.replace(tmp, final)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        return jsonify({"ok": True, "path": "exports/" + sid + ".png", "name": sid,
+                        "width": frame.size[0], "height": frame.size[1]})
     buf.seek(0)
     return send_file(buf, mimetype="image/png", download_name=sid + ".png", as_attachment=request.args.get("download") == "1")
 

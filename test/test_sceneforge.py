@@ -124,8 +124,62 @@ class AppTest(unittest.TestCase):
             self.assertEqual(img.size, (320, 180))
 
         exports_dir = os.path.join(forge.store.DATA, "exports")
-        self.assertFalse(os.path.exists(exports_dir),
-                         "data/exports/ must not be created (rendering is in-memory): %s" % os.listdir(exports_dir) if os.path.exists(exports_dir) else "")
+        left = [f for f in (os.listdir(exports_dir) if os.path.isdir(exports_dir) else []) if f.startswith(scene_id)]
+        self.assertEqual(left, [], "a plain export must write nothing to data/exports (rendering is in-memory)")
+
+    def _scene(self, w=320, h=180):
+        bid = self.c.post("/api/backgrounds/upload?name=Field", data=png((10, 120, 10), (w, h))).get_json()["id"]
+        sid = self.c.post("/api/sprites/upload?name=Goat", data=png((200, 0, 0, 255), (40, 100), "RGBA")).get_json()["id"]
+        sc = self.c.post("/api/scenes", json={"name": "Save"}).get_json()
+        sc.update(background={"id": bid}, width=w, height=h, layers=[{"id": "a", "sprite": sid, "x": 0.5, "y": 0.9, "h": 0.5}])
+        self.c.put("/api/scenes/" + sc["id"], json=sc)
+        return sc["id"]
+
+    def _exported(self, scene_id):
+        d = os.path.join(forge.store.DATA, "exports")
+        return sorted(f for f in (os.listdir(d) if os.path.isdir(d) else []) if f.startswith(scene_id))
+
+    def test_export_save_writes_png_and_returns_path(self):
+        scene_id = self._scene(320, 180)
+        r = self.c.post("/api/scenes/%s/export?save=1" % scene_id)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.get_json(), {"ok": True, "path": "exports/%s.png" % scene_id, "name": scene_id, "width": 320, "height": 180})
+        path = os.path.join(forge.store.DATA, "exports", scene_id + ".png")
+        img = Image.open(path)
+        self.assertEqual(img.size, (320, 180))
+        self.assertNotEqual(img.convert("RGB").getpixel((160, 140)), img.convert("RGB").getpixel((5, 5)))   # the sprite is in it
+        self.c.post("/api/scenes/%s/export?save=1" % scene_id)       # again: overwrites, no temp file left
+        self.assertEqual(self._exported(scene_id), [scene_id + ".png"])
+
+    def test_export_save_concurrent_leaves_one_valid_file(self):
+        import threading
+        scene_id = self._scene()
+        codes = []
+        ts = [threading.Thread(target=lambda: codes.append(self.c.post("/api/scenes/%s/export?save=1" % scene_id).status_code)) for _ in range(4)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        self.assertEqual(codes, [200] * 4)
+        self.assertEqual(self._exported(scene_id), [scene_id + ".png"])
+        Image.open(os.path.join(forge.store.DATA, "exports", scene_id + ".png")).load()
+
+    def test_export_save_failure_leaves_no_temp_file(self):
+        from unittest import mock
+        scene_id = self._scene()
+        with mock.patch("os.replace", side_effect=OSError("disk full")):
+            c = forge.app.test_client()
+            with self.assertRaises(OSError):
+                forge.app.config["PROPAGATE_EXCEPTIONS"] = True
+                c.post("/api/scenes/%s/export?save=1" % scene_id)
+        forge.app.config["PROPAGATE_EXCEPTIONS"] = None
+        self.assertEqual(self._exported(scene_id), [])
+
+    def test_export_save_only_on_post_with_save_and_known_scene(self):
+        scene_id = self._scene()
+        self.assertEqual(self.c.post("/api/scenes/%s/export" % scene_id).mimetype, "image/png")
+        r = self.c.get("/api/scenes/%s/export?save=1" % scene_id)
+        self.assertEqual(r.mimetype, "image/png")
+        self.assertEqual(self._exported(scene_id), [])
+        self.assertEqual(self.c.post("/api/scenes/nope/export?save=1").status_code, 404)
 
 
 class CutTest(unittest.TestCase):
