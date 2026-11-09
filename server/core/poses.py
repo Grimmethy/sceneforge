@@ -149,6 +149,63 @@ def _get_up():
         "l_knee": (0.13, 0.86), "l_ank": (0.29, 0.89)})
 
 
+# --- run cycle ------------------------------------------------------------------------------------------------------------------------
+# A figure running toward the viewer's RIGHT in side view, as joint-angle math rather than eight hand-placed poses: fixed segment lengths and
+# forward kinematics, so every frame of a cycle is the same body and the cycle closes on itself (frame i + 4 is frame i with the legs swapped).
+# Heights units like the other action poses (1.0 = canvas height). Angles are from the downward vertical, forward (viewer's right) positive.
+import math as _math
+
+_THIGH, _SHIN, _UPPER_ARM, _FOREARM = 0.19, 0.20, 0.14, 0.13
+_LEAN_DEG, _TORSO = 12.0, 0.255
+RUN_FRAMES = 8
+_RUN_GROUND = 0.89        # the lowest ankle of the whole cycle sits here, like club_swing
+
+
+def _limb(origin, length, deg):
+    """The end of a segment of `length` hanging at `deg` from the vertical (forward positive), y growing downward."""
+    a = _math.radians(deg)
+    return (origin[0] + length * _math.sin(a), origin[1] + length * _math.cos(a))
+
+
+def _run_raw(phase):
+    """One stride phase (0 <= phase < 1) as {joint: (dx height units from the hip centre, y)} before the cycle-wide ground shift."""
+    hip_y = 0.50 + 0.025 * _math.cos(4 * _math.pi * phase)          # highest in flight (phase 0.25, 0.75), lowest at mid stance
+    hip = (0.0, hip_y)
+    lean = _math.radians(_LEAN_DEG)
+    neck = (hip[0] + _TORSO * _math.sin(lean), hip[1] - _TORSO * _math.cos(lean))
+    j = {"nose": (neck[0] + 0.04, neck[1] - 0.065), "neck": neck,
+         "r_sho": (neck[0] - 0.01, neck[1] + 0.012), "l_sho": (neck[0] + 0.012, neck[1] + 0.015),
+         "r_hip": hip, "l_hip": hip}
+    for side, offset in (("r", 0.0), ("l", 0.5)):
+        leg = (phase + offset) % 1.0
+        thigh = 40.0 * _math.sin(2 * _math.pi * leg)
+        flex = 20.0 + 80.0 * ((1 + _math.cos(2 * _math.pi * (leg - 0.02))) / 2) ** 2
+        knee = _limb(hip, _THIGH, thigh)
+        j[side + "_knee"] = knee
+        j[side + "_ank"] = _limb(knee, _SHIN, thigh - flex)
+        arm = (phase + offset + 0.5) % 1.0                           # each arm swings opposite to the same-side leg
+        upper = 40.0 * _math.sin(2 * _math.pi * arm)
+        sho = j[side + "_sho"]
+        elbow = _limb(sho, _UPPER_ARM, upper)
+        j[side + "_elb"] = elbow
+        j[side + "_wri"] = _limb(elbow, _FOREARM, upper + 85.0)
+    return j
+
+
+def _run_shift():
+    """The one y shift that puts the lowest ankle of the whole cycle on the ground line, so frames register against each other."""
+    low = max(_run_raw(i / RUN_FRAMES)[s + "_ank"][1] for i in range(RUN_FRAMES) for s in "rl")
+    return _RUN_GROUND - low
+
+
+def _run(i):
+    """Frame i of the 8-frame run cycle: one person, 18 joints."""
+    j = _run_raw(i / RUN_FRAMES)
+    dy = _run_shift()
+    return _figure(0.5, {k: (x, y + dy) for k, (x, y) in j.items()},
+                   eyes=((-0.016, -0.014), (-0.002, -0.014)), ears=((-0.05, -0.002), (-0.065, -0.002)))
+
+
 POSES = {
     # One person, front-facing, centred: pins a lone sprite to a single body (no companions).
     "stand": [_standing(0.5)],
@@ -165,6 +222,8 @@ POSES = {
     "leap": [_leap()],
     "get_up": [_get_up()],
 }
+# a run cycle for movement animation: generate all eight with the same character, seed and prompt, then play them as a flipbook
+POSES.update({"run_%d" % i: [_run(i)] for i in range(RUN_FRAMES)})
 
 
 def names():
