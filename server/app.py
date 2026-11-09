@@ -38,7 +38,7 @@ INFO = {
     "routes": [
         {"method": "GET", "path": "/api/options", "desc": "characters, conditions, expressions, styles, poses for the forms"},
         {"method": "GET", "path": "/api/backgrounds | /api/sprites", "desc": "asset library"},
-        {"method": "PATCH", "path": "/api/backgrounds|sprites/<id>", "desc": "{name?, origin?}: rename, and/or record where the asset came from in another forge, origin {forge, slug, file?} (null clears it); shows in the asset's meta"},
+        {"method": "PATCH", "path": "/api/backgrounds|sprites/<id>", "desc": "{name?, origin?, scale?}: rename, set a sprite's size factor scale 0.2-5 (null clears it; layer h is multiplied by it), and/or record where the asset came from in another forge, origin {forge, slug, file?} (null clears it); shows in the asset's meta"},
         {"method": "POST", "path": "/api/backgrounds|sprites/generate", "desc": "PromptForge job -> {job_id}"},
         {"method": "POST", "path": "/api/backgrounds|sprites/upload?name=", "desc": "raw image body (sprites: ?cutout=1 to cut out)"},
         {"method": "POST", "path": "/api/sprites/detect", "desc": "image body -> boxes of the separate figures in it; ?people=1 finds one box per person with OpenPose instead (CPU, a minute or two, for crowds whose figures touch)"},
@@ -196,6 +196,25 @@ def _check_origin(o):
     return out
 
 
+def _check_scale(v):
+    """A sprite's size factor: a finite number 0.2..5 (layer h is multiplied by it), or None to clear it."""
+    if v is None:
+        return None
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not 0.2 <= v <= 5:
+        raise store.StoreError("scale must be a number from 0.2 to 5 (or null to clear it): %r" % (v,))
+    return float(v)
+
+
+def _scales(scene):
+    """{sprite id: scale} for the sprites a scene uses that have a scale set."""
+    out = {}
+    for ly in scene["layers"]:
+        m = store.get_meta("sprites", ly["sprite"]) if ly["sprite"] not in out else None
+        if m and m.get("scale"):
+            out[ly["sprite"]] = float(m["scale"])
+    return out
+
+
 @app.route("/api/<kind>/<aid>", methods=["PATCH", "DELETE"])
 def asset_edit(kind, aid):
     _kind(kind)
@@ -205,19 +224,28 @@ def asset_edit(kind, aid):
     body = request.get_json(silent=True) or {}
     name = str(body.get("name") or "").strip()
     has_origin = "origin" in body
-    if not name and not has_origin:
+    has_scale = "scale" in body
+    if not name and not has_origin and not has_scale:
         raise store.StoreError("name is required")
     fields = {}
+    drop = []
+    if has_scale:
+        if kind != "sprites":
+            raise store.StoreError("scale is for sprites only")
+        scale = _check_scale(body["scale"])
+        if scale is None:
+            drop.append("scale")
+        else:
+            fields["scale"] = scale
     if name:
         fields["name"] = name[:80]
     if has_origin:
         origin = _check_origin(body["origin"])
         if origin is None:
-            if not store.get_meta(kind, aid):
-                raise store.StoreError("unknown %s" % kind[:-1])
-            return jsonify(store.update_meta(kind, aid, drop=("origin",), **fields))
-        fields["origin"] = origin
-    return jsonify(store.update_meta(kind, aid, **fields))
+            drop.append("origin")
+        else:
+            fields["origin"] = origin
+    return jsonify(store.update_meta(kind, aid, drop=tuple(drop), **fields))
 
 
 @app.route("/api/<kind>/generate", methods=["POST"])
@@ -480,9 +508,14 @@ def scene_arrange(sid):
     aspects = {}
     for ly in s["layers"]:
         im = sprites(ly["sprite"]) if ly["sprite"] not in aspects else None
-        if im is not None and im.size[1]:
-            aspects[ly["sprite"]] = im.size[0] / im.size[1]
-    return jsonify(store.save_scene(arrange.surround(s, focal, facing=facing, aspects=aspects, min_gap=gap, **nums)))
+        if im is None:
+            continue
+        try:
+            im = cut.crop_to_content(im.convert("RGBA"))      # composite draws the cropped content, so the width is the content's
+        except ValueError:
+            continue
+        aspects[ly["sprite"]] = im.size[0] / im.size[1]
+    return jsonify(store.save_scene(arrange.surround(s, focal, facing=facing, aspects=aspects, min_gap=gap, scales=_scales(s), **nums)))
 
 
 @app.route("/api/scenes/<sid>/export", methods=["POST", "GET"])
@@ -491,7 +524,7 @@ def scene_export(sid):
     if not s:
         return jsonify({"error": "not found"}), 404
     s = store.clean_scene(s)
-    frame = cut.composite(s, _open("backgrounds"), _open("sprites"))
+    frame = cut.composite(s, _open("backgrounds"), _open("sprites"), scales=_scales(s))
     buf = io.BytesIO()
     frame.save(buf, "PNG")
     if request.method == "POST" and request.args.get("save") == "1":

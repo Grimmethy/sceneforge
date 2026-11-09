@@ -6,7 +6,7 @@ import math
 _IN_LINE = 1e-9
 
 
-def surround(scene, focal, radius=0.2, depth=0.4, arc_start=180.0, arc_end=180.0, depth_scale=0.25, facing="none", aspects=None, min_gap=0.0):
+def surround(scene, focal, radius=0.2, depth=0.4, arc_start=180.0, arc_end=180.0, depth_scale=0.25, facing="none", aspects=None, min_gap=0.0, scales=None):
     """Fan every layer except `focal` (a layer id) on an ellipse around the focal layer's feet.
 
     Angle 0 is right of the focal figure, 90 toward the viewer (down the screen), 180 left, 270 behind (up the screen). With arc_start ==
@@ -15,7 +15,7 @@ def surround(scene, focal, radius=0.2, depth=0.4, arc_start=180.0, arc_end=180.0
     the viewer are drawn. facing 'right' / 'left' says which way the sprites naturally face: those to the right of the focal are flipped
     (or those to the left, for 'left') so everyone looks toward it; 'none' leaves flip alone. Only x, y, h and flip of the others change;
     the focal is never touched. With `aspects` ({sprite id: width/height}) figures standing on the same row that would overlap
-    (x-intervals widened by `min_gap`, a fraction of the scene width) are pushed apart horizontally, see _spread. Returns the scene with ALL layers sorted by y (stable), so figures further up the screen are behind.
+    (x-intervals widened by `min_gap`, a fraction of the scene width; `scales` {sprite id: factor} multiplies h for the box) are pushed apart horizontally, see _spread. Returns the scene with ALL layers sorted by y (stable), so figures further up the screen are behind.
     """
     layers = [dict(ly) for ly in scene["layers"]]
     ids = [ly["id"] for ly in layers]
@@ -40,7 +40,7 @@ def surround(scene, focal, radius=0.2, depth=0.4, arc_start=180.0, arc_end=180.0
             to_right = ly["x"] > fl["x"]
             ly["flip"] = to_right if facing == "right" else not to_right
     if aspects is not None:
-        _spread(layers, fl, aspects, W, H, min_gap)
+        _spread(layers, fl, aspects, W, H, min_gap, scales or {})
     out = dict(scene)
     # round before comparing: layers meant to be level (a 0 or 180 degree slot against the focal) differ by ~1e-16 of float noise, which
     # must not decide who is in front; a tie keeps the old list order
@@ -52,15 +52,20 @@ _ROW = 0.35      # two figures are on the same row when their feet differ by les
 _PASSES = 80
 
 
-def _spread(layers, focal, aspects, W, H, min_gap):
+def _spread(layers, focal, aspects, W, H, min_gap, scales=None):
     """Push apart (horizontally, in place) figures on the same row whose boxes overlap. The focal never moves; clamped to 0.03..0.97, best effort."""
+    scales = scales or {}
+
+    def eff(ly):       # the drawn height: layer h times the sprite's scale
+        return ly["h"] * scales.get(ly["sprite"], 1.0)
+
     def half(ly):
-        return ly["h"] * H * aspects.get(ly["sprite"], 0.5) / 2.0 / W + min_gap / 2.0
+        return eff(ly) * H * aspects.get(ly["sprite"], 0.5) / 2.0 / W + min_gap / 2.0
     for _ in range(_PASSES):
         moved = False
         for i, a in enumerate(layers):
             for b in layers[i + 1:]:
-                if abs(a["y"] - b["y"]) >= _ROW * min(a["h"], b["h"]):
+                if abs(a["y"] - b["y"]) >= _ROW * min(eff(a), eff(b)):
                     continue
                 need = half(a) + half(b)
                 d = b["x"] - a["x"]
