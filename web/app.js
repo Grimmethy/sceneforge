@@ -156,7 +156,7 @@ function alphaBox(img) {   // bounding box of the visible pixels (alpha > 24), l
 }
 function layerRect(ly) {   // placement in canvas px: left, top, width, height
   const e = getImg('sprites', ly.sprite); if (!e.ready || !e.box) return null;
-  const H = S.scene.height * ly.h, W = e.box.w * H / e.box.h;
+  const H = S.scene.height * ly.h * SFScale.spriteScale(S.sprites, ly.sprite), W = e.box.w * H / e.box.h;
   return {l: ly.x * S.scene.width - W / 2, t: ly.y * S.scene.height - H, w: W, h: H, e};
 }
 const feet = ly => ({x: ly.x * S.scene.width, y: ly.y * S.scene.height});   // the anchor a tilt turns about
@@ -211,6 +211,7 @@ function renderLayers() {
     <label>Colour match <input type="range" id="pT" min="0" max="60" value="${Math.round(l.tint * 100)}"></label>
     <label>Opacity <input type="range" id="pO" min="10" max="100" value="${Math.round(l.opacity * 100)}"></label>
     <label>Tilt <input type="range" id="pR" min="-45" max="45" step="1" value="${Math.round(l.rot || 0)}"> <span id="pRv">${Math.round(l.rot || 0)}°</span> <button class="small" id="pR0">Reset tilt</button></label>
+    <label title="Applies to this sprite in every scene">Sprite scale <input type="number" id="pSc" min="0.2" max="5" step="0.05" value="${SFScale.spriteScale(S.sprites, l.sprite)}"></label>
     <label>Shadow <input type="checkbox" id="pS" ${l.shadow ? 'checked' : ''}></label>
     <div class="bar"><button class="small" id="pF">Flip</button><button class="small" id="pD">Duplicate</button><button class="small" id="pUp">Forward ]</button><button class="small" id="pDn">Back [</button><button class="small" id="pX">Remove</button></div>
     <h3>Surround others around this one</h3>
@@ -224,6 +225,13 @@ function renderLayers() {
   $('pO').oninput = set('opacity', t => t.value / 100); $('pS').onchange = set('shadow', t => t.checked);
   $('pR').oninput = e => { l.rot = SFTilt.clampTilt(e.target.value); $('pRv').textContent = Math.round(l.rot) + '°'; touch(); draw(); };
   $('pR0').onclick = () => { l.rot = 0; touch(); renderLayers(); draw(); };
+  $('pSc').onchange = async e => {   // the factor lives on the sprite (every scene that uses it), so it is saved at once, not with the scene
+    const v = parseFloat(e.target.value);
+    try {
+      const m = await api('/api/sprites/' + encodeURIComponent(l.sprite), {scale: Number.isFinite(v) ? v : null}, 'PATCH');
+      S.sprites = S.sprites.map(s => s.id === m.id ? m : s); renderLayers(); draw();
+    } catch (err) { e.target.value = SFScale.spriteScale(S.sprites, l.sprite); fail(err); }
+  };
   $('pF').onclick = () => { l.flip = !l.flip; touch(); draw(); };
   $('pD').onclick = () => { const c = {...l, id: newLayerId(), x: Math.min(.95, l.x + .06)}; sc.layers.push(c); S.sel = c.id; touch(); renderLayers(); draw(); };
   $('pUp').onclick = () => move(1); $('pDn').onclick = () => move(-1);
