@@ -174,5 +174,92 @@ class RouteTest(unittest.TestCase):
         self.assertTrue(all(0.03 <= ly["x"] <= 0.97 for ly in r.get_json()["layers"] if ly["id"] != "F"))
 
 
+class SpreadTest(unittest.TestCase):
+    """aspects/min_gap: figures on the same row that would overlap are pushed apart; nothing else changes."""
+
+    def row_scene(self, xs, hs=0.4, y=0.9):
+        return scene([layer("F", 0.5, 0.5, 0.4)] + [layer("L%d" % i, x, y, hs, sprite="s%d" % i) for i, x in enumerate(xs)])
+
+    def run_spread(self, sc, aspects, gap=0.02):
+        layers = [dict(ly) for ly in sc["layers"]]
+        fl = [ly for ly in layers if ly["id"] == "F"][0]
+        arrange._spread(layers, fl, aspects, sc["width"], sc["height"], gap)
+        return {ly["id"]: ly for ly in layers}
+
+    def test_overlapping_same_row_figures_are_separated_by_min_gap(self):
+        # 1000x500, h 0.4 -> 200 px tall; aspect 0.5 -> 100 px = 0.1 of the width; centres 0.05 apart overlap
+        out = self.run_spread(self.row_scene([0.30, 0.35]), {"s0": 0.5, "s1": 0.5}, gap=0.02)
+        self.assertGreaterEqual(out["L1"]["x"] - out["L0"]["x"], 0.1 + 0.02 - 1e-9)
+        self.assertAlmostEqual((out["L0"]["x"] + out["L1"]["x"]) / 2, 0.325, places=6)      # both moved, evenly
+
+    def test_wider_sprites_need_more_room(self):
+        narrow = self.run_spread(self.row_scene([0.30, 0.35]), {"s0": 0.25, "s1": 0.25}, gap=0)
+        wide = self.run_spread(self.row_scene([0.30, 0.35]), {"s0": 1.0, "s1": 1.0}, gap=0)
+        self.assertAlmostEqual(narrow["L1"]["x"] - narrow["L0"]["x"], 0.05, places=6)
+        self.assertAlmostEqual(wide["L1"]["x"] - wide["L0"]["x"], 0.2, places=6)
+
+    def test_the_focal_never_moves_and_the_other_gives_way(self):
+        sc = scene([layer("F", 0.5, 0.9, 0.4), layer("A", 0.52, 0.9, 0.4, sprite="a")])
+        out = self.run_spread(sc, {"F": 0.5, "a": 0.5, "spr": 0.5}, gap=0)
+        self.assertEqual(out["F"]["x"], 0.5)
+        self.assertGreaterEqual(out["A"]["x"] - 0.5, 0.1 - 1e-9)
+        sc = scene([layer("A", 0.48, 0.9, 0.4, sprite="a"), layer("F", 0.5, 0.9, 0.4)])
+        out = self.run_spread(sc, {"a": 0.5, "spr": 0.5}, gap=0)
+        self.assertEqual(out["F"]["x"], 0.5)
+        self.assertLessEqual(out["A"]["x"], 0.4 + 1e-9)
+
+    def test_figures_clearly_further_back_are_left_alone(self):
+        sc = scene([layer("F", 0.5, 0.5, 0.4), layer("A", 0.30, 0.9, 0.4, sprite="a"), layer("B", 0.32, 0.5, 0.4, sprite="b")])
+        out = self.run_spread(sc, {"a": 0.5, "b": 0.5, "spr": 0.5}, gap=0.02)
+        self.assertEqual((out["A"]["x"], out["B"]["x"]), (0.30, 0.32))
+
+    def test_a_chain_of_overlaps_needs_several_passes(self):
+        out = self.run_spread(self.row_scene([0.40, 0.42, 0.44, 0.46, 0.48]), {"s%d" % i: 0.5 for i in range(5)}, gap=0.0)
+        xs = sorted(out["L%d" % i]["x"] for i in range(5))
+        for a, b in zip(xs, xs[1:]):
+            self.assertGreaterEqual(b - a, 0.1 - 1e-6)
+
+    def test_edge_clamping_terminates(self):
+        sc = scene([layer("F", 0.5, 0.5, 0.4)] + [layer("E%d" % i, 0.97, 0.9, 0.4, sprite="e%d" % i) for i in range(4)])
+        out = self.run_spread(sc, {"e%d" % i: 1.0 for i in range(4)}, gap=0.05)
+        self.assertTrue(all(0.03 <= ly["x"] <= 0.97 for ly in out.values()))
+
+    def test_without_aspects_surround_is_unchanged(self):
+        self.assertEqual(arrange.surround(ring_scene(), "F"), arrange.surround(ring_scene(), "F", aspects=None, min_gap=0.3))
+
+    def test_surround_with_aspects_spreads_the_ring(self):
+        sc = scene([layer("F", 0.5, 0.8, 0.5)] + [layer("A%d" % i, 0.5, 0.9, 0.4, sprite="s%d" % i) for i in range(4)])
+        plain = arrange.surround(sc, "F", radius=0.05)
+        spread = arrange.surround(sc, "F", radius=0.05, aspects={"s%d" % i: 0.6 for i in range(4)}, min_gap=0.02)
+        def gaps(o):
+            xs = sorted(ly["x"] for ly in o["layers"] if ly["id"] != "F" and abs(ly["y"] - 0.9) < 0.15)
+            return min(b - a for a, b in zip(xs, xs[1:]))
+        self.assertGreater(gaps(spread), gaps(plain))
+
+
+class SpreadRouteTest(unittest.TestCase):
+    def test_route_uses_the_real_sprite_shapes_and_min_gap(self):
+        c = forge.app.test_client()
+        def up(w, h):
+            b = io.BytesIO(); Image.new("RGBA", (w, h), (200, 0, 0, 255)).save(b, "PNG")
+            return c.post("/api/sprites/upload?name=T", data=b.getvalue()).get_json()["id"]
+        wide, tall = up(200, 100), up(50, 100)
+        sc = c.post("/api/scenes", json={"name": "Spread"}).get_json()
+        sc.update(width=1000, height=500, layers=[
+            {"id": "F", "sprite": tall, "x": 0.5, "y": 0.5, "h": 0.4}, {"id": "A", "sprite": wide, "x": 0.3, "y": 0.9, "h": 0.4},
+            {"id": "B", "sprite": wide, "x": 0.3, "y": 0.9, "h": 0.4}])
+        c.put("/api/scenes/" + sc["id"], json=sc)
+        r = c.post("/api/scenes/%s/arrange" % sc["id"], json={"mode": "surround", "focal": "F", "radius": 0.03, "min_gap": 0.1})
+        self.assertEqual(r.status_code, 200)
+        lay = {ly["id"]: ly for ly in r.get_json()["layers"]}
+        # wide sprite at h 0.4 of 500 = 200 px tall x 2 = 400 px = 0.4 of the width; gap 0.1 -> centres at least 0.5 apart unless clamped
+        self.assertGreater(abs(lay["A"]["x"] - lay["B"]["x"]), 0.4)
+        r = c.post("/api/scenes/%s/arrange" % sc["id"], json={"mode": "surround", "focal": "F", "radius": 0.03})      # default min_gap 0.02
+        lay = {ly["id"]: ly for ly in r.get_json()["layers"]}
+        # focal half-width 0.05 + wide half-width 0.2 + the default gap 0.02 = 0.27 from the focal (0.25 if the default were 0)
+        self.assertGreaterEqual(abs(lay["A"]["x"] - 0.5), 0.27 - 1e-6)
+        self.assertEqual(c.post("/api/scenes/%s/arrange" % sc["id"], json={"mode": "surround", "focal": "F", "min_gap": "x"}).status_code, 400)
+
+
 if __name__ == "__main__":
     unittest.main()
