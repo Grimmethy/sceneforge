@@ -50,7 +50,7 @@ INFO = {
         {"method": "GET", "path": "/api/jobs/<id>", "desc": "generation job progress"},
         {"method": "GET|POST", "path": "/api/scenes", "desc": "list / save scenes"},
         {"method": "POST", "path": "/api/scenes/<id>/export", "desc": "composite on the server -> PNG"},
-        {"method": "POST", "path": "/api/scenes/<id>/arrange", "desc": "{mode:'surround', focal, radius, depth, arc_start, arc_end, depth_scale, facing}: fan the other layers around one"},
+        {"method": "POST", "path": "/api/scenes/<id>/arrange", "desc": "{mode:'surround', focal, radius, depth, arc_start, arc_end, depth_scale, facing, min_gap}: fan the other layers around one; figures on the same row that would overlap are pushed apart (min_gap, a fraction of the width, default 0.02)"},
     ],
 }
 
@@ -436,7 +436,14 @@ def scene_arrange(sid):
     facing = b.get("facing", "none")
     if facing not in ("none", "right", "left"):
         raise store.StoreError("facing must be none, right or left")
-    return jsonify(store.save_scene(arrange.surround(s, focal, facing=facing, **nums)))
+    gap = _number(b, "min_gap", 0.02, 0.0, 0.3)
+    sprites = _open("sprites")
+    aspects = {}
+    for ly in s["layers"]:
+        im = sprites(ly["sprite"]) if ly["sprite"] not in aspects else None
+        if im is not None and im.size[1]:
+            aspects[ly["sprite"]] = im.size[0] / im.size[1]
+    return jsonify(store.save_scene(arrange.surround(s, focal, facing=facing, aspects=aspects, min_gap=gap, **nums)))
 
 
 @app.route("/api/scenes/<sid>/export", methods=["POST", "GET"])
