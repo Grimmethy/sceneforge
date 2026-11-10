@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from flask import Flask, jsonify, request, send_file, send_from_directory  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from core import arrange, cut, gen, poses, split, store, work  # noqa: E402
+from core import arrange, cut, gen, poses, split, squad, store, work  # noqa: E402
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(_HERE)
@@ -604,6 +604,40 @@ def scene_export(sid):
                         "width": frame.size[0], "height": frame.size[1]})
     buf.seek(0)
     return send_file(buf, mimetype="image/png", download_name=sid + ".png", as_attachment=request.args.get("download") == "1")
+
+
+# ---- squads: several member stills composed into one group image (core/squad.py) ----
+def _image_roots():
+    return tuple(r for r in (os.environ.get("SCENEFORGE_IMAGE_ROOTS") or "").split(os.pathsep) if r)
+
+
+@app.route("/api/squads", methods=["GET"])
+def squads_list():
+    d = os.path.join(store.DATA, "squads")
+    ids = sorted(f[:-5] for f in os.listdir(d) if f.endswith(".json")) if os.path.isdir(d) else []
+    return jsonify(ids)
+
+
+@app.route("/api/squads/compose", methods=["POST"])
+def squads_compose():
+    spec = request.get_json(silent=True)
+    png, white, meta = squad.compose(spec, roots=_image_roots())
+    sid = squad.save(png, white, meta, name=(spec or {}).get("name"))
+    base = "/api/squads/%s" % sid
+    return jsonify({"id": sid, "image": base + "/image", "white": base + "/image?variant=white", "layout_url": base + "/layout",
+                    "path": "squads/%s.png" % sid, "layout": meta})
+
+
+@app.route("/api/squads/<sid>/image")
+def squads_image(sid):
+    blob, ctype = squad.read(sid, "white" if request.args.get("variant") == "white" else None)
+    return send_file(io.BytesIO(blob), mimetype=ctype)
+
+
+@app.route("/api/squads/<sid>/layout")
+def squads_layout(sid):
+    blob, _ = squad.read(sid, "layout")
+    return app.response_class(blob, mimetype="application/json")
 
 
 if __name__ == "__main__":
