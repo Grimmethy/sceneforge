@@ -3,9 +3,23 @@
 <title>SceneForge</title><link rel="stylesheet" href="style.css"></head><body>
 <header>
   <h1>🎬 SceneForge</h1>
-  <nav><button data-view="scenes" class="on">Scenes</button><button data-view="sprites">Sprites</button><button data-view="backgrounds">Backdrops</button><button data-view="about">About</button></nav>
+  <nav><button data-view="scenes" class="on">Scenes</button><button data-view="sprites">Sprites</button><button data-view="backgrounds">Backdrops</button><button data-view="squads">Squads</button><button data-view="about">About</button></nav>
   <span class="grow"></span><span id="status" class="muted"></span>
 </header>
+
+<section class="view" id="v-squads" hidden>
+  <p class="muted" style="margin:10px 0">Pick 2 to 6 sprites and how many of each, choose a layout, and compose ONE group image (transparent, with an optional white sticker border, plus a flat-white copy). The biggest count stands in front.</p>
+  <div class="bar" style="flex-wrap:wrap;gap:8px">
+    <label>Layout <select id="sqLayout"><option>row</option><option>stagger</option><option>triangle</option></select></label>
+    <label>Sticker border (px) <input type="number" id="sqBorder" value="12" min="0" max="200" style="width:70px"></label>
+    <label>Spacing <input type="number" id="sqSpacing" value="0.08" min="0" max="1" step="0.02" style="width:70px"></label>
+    <label>Overlap <input type="number" id="sqOverlap" value="0" min="0" max="0.6" step="0.05" style="width:70px"></label>
+    <label>Size (long side px) <input type="number" id="sqSize" placeholder="native" min="64" max="4096" style="width:90px"></label>
+    <button class="primary" id="sqGo">Compose</button><span id="sqStatus" class="muted"></span>
+  </div>
+  <div class="editor"><div class="panel"><h3>Members <span class="muted">(count 0 = not used)</span></h3><div id="sqPick" class="cards"></div></div>
+    <div id="sqOut" style="padding:10px"></div></div>
+</section>
 
 <section class="view" id="v-scenes">
   <div class="bar" style="margin-top:10px">
@@ -124,5 +138,5 @@
   <div class="checker" style="overflow:auto"><canvas id="edCanvas"></canvas></div>
   <div class="muted">Erase paints transparent; "Paint back" restores pixels from the original cut-out. Save writes the sprite.</div>
 </div></div>
-<script src="crowd.js"></script><script src="boxedit.js"></script><script src="tilt.js"></script><script src="scale.js"></script><script src="app.js"></script><script src="split.js"></script>
+<script src="crowd.js"></script><script src="boxedit.js"></script><script src="tilt.js"></script><script src="scale.js"></script><script src="app.js"></script><script src="split.js"></script><script src="squads.js"></script>
 <script src="edtools-core.js"></script><script src="edtools.js"></script><script src="regen.js"></script><div id="toast" hidden><span id="toastMsg"></span><button id="toastGo" class="small">Show</button><button id="toastX" class="small">Dismiss</button></div></body></html>
