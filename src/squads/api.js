@@ -50,4 +50,29 @@ router.post('/compose', async (req, res) => {
   }
 });
 
+// GET /api/squads/compose/:id — serve the composed PNG
+router.get('/compose/:id', (req, res) => {
+  try {
+    const { id } = req.params;
+    const path = require('path');
+    const fs = require('fs');
+    const OUTPUT_DIR = '/tmp/squads-output';
+    const filePath = path.join(OUTPUT_DIR, id);
+    
+    if (!fs.existsSync(filePath)) {
+      // Try with .png extension
+      const pngPath = path.join(OUTPUT_DIR, `${id}.png`);
+      if (fs.existsSync(pngPath)) {
+        return res.sendFile(pngPath);
+      }
+      return res.status(404).json({ error: 'Image not found' });
+    }
+    
+    res.sendFile(filePath);
+  } catch (error) {
+    console.error('Error serving composed image:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 module.exports = router;

@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Squad Compose</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
+    h1 { color: #333; }
+    .form-group { margin: 15px 0; }
+    label { display: block; margin-bottom: 5px; font-weight: 500; }
+    input, select { padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
+    input[type="range"] { width: 100%; }
+    button { background: #007bff; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; }
+    button:hover { background: #0056b3; }
+    #preview { margin-top: 20px; border: 1px solid #ddd; padding: 10px; }
+    #preview img { max-width: 100%; height: auto; }
+    .members-list { margin: 10px 0; }
+    .member-item { display: flex; gap: 10px; align-items: center; margin: 5px 0; }
+    .member-item button { background: #dc3545; padding: 5px 10px; }
+  </style>
+</head>
+<body>
+  <h1>Squad Compose</h1>
+  
+  <div class="form-group">
+    <label for="members">Member Images (upload multiple):</label>
+    <input type="file" id="members" multiple accept="image/*">
+    <div id="members-list" class="members-list"></div>
+  </div>
+
+  <div class="form-group">
+    <label for="layout">Layout:</label>
+    <select id="layout">
+      <option value="row">Row</option>
+      <option value="stagger">Stagger</option>
+      <option value="triangle">Triangle</option>
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label for="spacing">Spacing: <span id="spacing-value">20</span></label>
+    <input type="range" id="spacing" min="0" max="100" value="20">
+  </div>
+
+  <div class="form-group">
+    <label for="overlap">Overlap: <span id="overlap-value">0</span></label>
+    <input type="range" id="overlap" min="0" max="50" value="0">
+  </div>
+
+  <div class="form-group">
+    <label for="border_px">Border (px):</label>
+    <input type="number" id="border_px" value="0" min="0" max="100">
+  </div>
+
+  <div class="form-group">
+    <label for="size">Size:</label>
+    <input type="number" id="size" value="800" min="100" max="4000">
+  </div>
+
+  <button id="compose-btn">Compose Squad</button>
+
+  <div id="preview" style="display: none;">
+    <h2>Preview</h2>
+    <img id="preview-img" alt="Composed squad">
+    <a id="download-btn" download="squad.png">Download PNG</a>
+  </div>
+
+  <script>
+    const spacingSlider = document.getElementById('spacing');
+    const overlapSlider = document.getElementById('overlap');
+    const spacingValue = document.getElementById('spacing-value');
+    const overlapValue = document.getElementById('overlap-value');
+    const membersInput = document.getElementById('members');
+    const membersList = document.getElementById('members-list');
+    const composeBtn = document.getElementById('compose-btn');
+    const preview = document.getElementById('preview');
+    const previewImg = document.getElementById('preview-img');
+    const downloadBtn = document.getElementById('download-btn');
+
+    spacingSlider.addEventListener('input', () => spacingValue.textContent = spacingSlider.value);
+    overlapSlider.addEventListener('input', () => overlapValue.textContent = overlapSlider.value);
+
+    membersInput.addEventListener('change', () => {
+      membersList.innerHTML = '';
+      Array.from(membersInput.files).forEach((file, i) => {
+        const div = document.createElement('div');
+        div.className = 'member-item';
+        div.innerHTML = `
+          <span>${file.name}</span>
+          <input type="number" value="1" min="1" max="10" class="count-input" data-index="${i}">
+          <button onclick="this.parentElement.remove()">Remove</button>
+        `;
+        membersList.appendChild(div);
+      });
+    });
+
+    composeBtn.addEventListener('click', async () => {
+      const files = Array.from(membersInput.files);
+      if (files.length === 0) {
+        alert('Please select at least one image');
+        return;
+      }
+
+      const members = files.map((file, i) => {
+        const countInput = membersList.querySelector(`[data-index="${i}"]`);
+        return { image: file.name, count: countInput ? parseInt(countInput.value) || 1 : 1 };
+      });
+
+      const layout = document.getElementById('layout').value;
+      const spacing = parseInt(spacingSlider.value);
+      const overlap = parseInt(overlapSlider.value);
+      const border_px = parseInt(document.getElementById('border_px').value) || 0;
+      const size = parseInt(document.getElementById('size').value) || 800;
+
+      const formData = new FormData();
+      formData.append('layout', JSON.stringify({ preset: layout, opts: { spacing, overlap } }));
+      formData.append('border_px', border_px);
+      formData.append('size', size);
+      files.forEach((file, i) => formData.append(`members[${i}][image]`, file));
+
+      try {
+        composeBtn.disabled = true;
+        composeBtn.textContent = 'Composing...';
+        
+        const response = await fetch('/api/squads/compose', {
+          method: 'POST',
+          body: formData
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const result = await response.json();
+        
+        preview.style.display = 'block';
+        previewImg.src = `/api/squads/compose/${result.imagePath.split('/').pop()}`;
+        downloadBtn.href = previewImg.src;
+      } catch (error) {
+        alert(`Error: ${error.message}`);
+      } finally {
+        composeBtn.disabled = false;
+        composeBtn.textContent = 'Compose Squad';
+      }
+    });
+  </script>
+</body>
+</html>
