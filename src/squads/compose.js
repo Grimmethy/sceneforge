@@ -1,13 +1,11 @@
 // compose.js — Composite squad members into a single PNG with layout metadata.
+// Pure JS implementation using png-util. No node-canvas required.
 // Contract: compose(layoutMetadata, members, borderPx?) => Promise<{imagePath, layoutMetadata}>
-// layoutMetadata: { preset, positions, scales, zOrder } from layoutEngine
-// members: [{image, count}] array (same order as original, not sorted)
-// borderPx: optional white border in pixels (default 0)
 
 const fs = require('fs');
 const path = require('path');
-const canvas = require('canvas');
-const { removeBackground } = require('./removeBackground');
+const { writePng, readPng } = require('./png-util');
+const { removeBackground } = require('./background-removal');
 const { layoutEngine } = require('./layoutEngine');
 
 const OUTPUT_DIR = '/tmp/squads-output';
@@ -25,6 +23,32 @@ function computeBounds(positions, scales) {
   return { minX, minY, maxX, maxY };
 }
 
+// Minimal integer-aware draw: blend src RGBA onto dst RGBA at (dx, dy) with given width/height
+function blendRect(dst, dw, dh, src, sw, sh, dx, dy) {
+  for (let sy = 0; sy < sh; sy++) {
+    for (let sx = 0; sx < sw; sx++) {
+      const ax = dx + sx, ay = dy + sy;
+      if (ax < 0 || ax >= dw || ay < 0 || ay >= dh) continue;
+      const si = (sy * sw + sx) * 4;
+      const di = (ay * dw + ax) * 4;
+      const sa = src[si + 3] / 255;
+      if (sa === 0) continue;
+      if (sa === 1) {
+        dst[di] = src[si];
+        dst[di + 1] = src[si + 1];
+        dst[di + 2] = src[si + 2];
+        dst[di + 3] = src[si + 3];
+      } else {
+        const da = 1 - sa;
+        dst[di] = Math.round(src[si] * sa + dst[di] * da);
+        dst[di + 1] = Math.round(src[si + 1] * sa + dst[di + 1] * da);
+        dst[di + 2] = Math.round(src[si + 2] * sa + dst[di + 2] * da);
+        dst[di + 3] = 255;
+      }
+    }
+  }
+}
+
 async function compose(layoutMetadata, members, borderPx = 0) {
   if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
@@ -35,8 +59,11 @@ async function compose(layoutMetadata, members, borderPx = 0) {
   const metaPath = path.join(OUTPUT_DIR, `${baseName}.json`);
 
   // Process each member: remove background and get RGBA buffer
-  const buffers = await Promise.all(
-    members.map(async (m) => removeBackground(m.image, 30))
+  const rgbas = await Promise.all(
+    members.map(async (m) => {
+      const pngBuf = await removeBackground(m.image, 30);
+      return readPng(pngBuf).rgba;
+    })
   );
 
   // Sort member indices by zOrder (ascending = back to front)
@@ -48,32 +75,33 @@ async function compose(layoutMetadata, members, borderPx = 0) {
   const canvasW = Math.ceil(bounds.maxX - bounds.minX) + borderPx * 2;
   const canvasH = Math.ceil(bounds.maxY - bounds.minY) + borderPx * 2;
 
-  // Create transparent canvas and composite members in z-order
-  const mainCanvas = canvas.createCanvas(canvasW, canvasH);
-  const mainCtx = mainCanvas.getContext('2d');
+  // Create transparent canvas (RGBA, all alpha=0)
+  const mainRgba = new Uint8Array(canvasW * canvasH * 4);
 
+  // Composite members in z-order
   sortedIndices.forEach((memberIdx) => {
     const pos = positions[memberIdx];
     const scale = scales[memberIdx] || 100;
     const imgW = scale;
     const imgH = scale * 0.75;
-    const x = pos.x - bounds.minX + borderPx;
-    const y = pos.y - bounds.minY + borderPx;
-    // Load PNG buffer back into an image for drawing
-    const img = canvas.loadImageSync(buffers[memberIdx]);
-    mainCtx.drawImage(img, x, y, imgW, imgH);
+    const x = Math.round(pos.x - bounds.minX + borderPx);
+    const y = Math.round(pos.y - bounds.minY + borderPx);
+    blendRect(mainRgba, canvasW, canvasH, rgbas[memberIdx], imgW, imgH, x, y);
   });
 
-  // Write transparent PNG using toBuffer (standard API)
-  fs.writeFileSync(transparentPath, mainCanvas.toBuffer('image/png'));
+  // Write transparent PNG
+  fs.writeFileSync(transparentPath, writePng(canvasW, canvasH, mainRgba));
 
   // Create white-background variant
-  const whiteCanvas = canvas.createCanvas(canvasW, canvasH);
-  const whiteCtx = whiteCanvas.getContext('2d');
-  whiteCtx.fillStyle = '#ffffff';
-  whiteCtx.fillRect(0, 0, canvasW, canvasH);
-  whiteCtx.drawImage(mainCanvas, 0, 0);
-  fs.writeFileSync(whitePath, whiteCanvas.toBuffer('image/png'));
+  const whiteRgba = new Uint8Array(canvasW * canvasH * 4);
+  for (let i = 0; i < whiteRgba.length; i += 4) {
+    whiteRgba[i] = 255;
+    whiteRgba[i + 1] = 255;
+    whiteRgba[i + 2] = 255;
+    whiteRgba[i + 3] = 255;
+  }
+  blendRect(whiteRgba, canvasW, canvasH, mainRgba, canvasW, canvasH, 0, 0);
+  fs.writeFileSync(whitePath, writePng(canvasW, canvasH, whiteRgba));
 
   // Save metadata as JSON
   const outputMetadata = {
@@ -84,7 +112,7 @@ async function compose(layoutMetadata, members, borderPx = 0) {
     transparentPath,
     whitePath,
     borderPx,
-    dimensions: { width: canvasW, height: canvasH }
+    dimensions: { width: canvasW, height: canvasH },
   };
   fs.writeFileSync(metaPath, JSON.stringify(outputMetadata, null, 2));
 
