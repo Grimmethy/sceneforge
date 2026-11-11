@@ -152,6 +152,17 @@ def _tilt(v):
     return max(-180.0, min(180.0, v))
 
 
+def _clean_banner(ly, i):
+    """A banner overlay layer {id, type, text, style, x, y, h, rotation, seed}; ValueError (a malformed layer) on a bad style."""
+    from . import banner      # local import: banner needs PIL, the rest of the store does not
+    text = str(ly.get("text") or "")[:60]
+    if not text.strip():
+        raise ValueError("banner text is empty")
+    return {"id": str(ly.get("id") or "B%d" % i)[:20], "type": "banner", "text": text, "style": banner.check_style(ly.get("style")),
+            "x": float(ly.get("x", 0.5)), "y": float(ly.get("y", 0.15)), "h": max(0.02, min(1.0, float(ly.get("h", 0.14)))),
+            "rotation": _tilt(ly.get("rotation", 0.0)), "seed": int(ly.get("seed", 0))}
+
+
 def clean_scene(s):
     """Validate and normalise a scene dict; returns the cleaned copy. Raises StoreError."""
     if not isinstance(s, dict):
@@ -167,12 +178,21 @@ def clean_scene(s):
     layers = []
     for i, ly in enumerate(s.get("layers") or []):
         try:
+            if ly.get("type") == "banner":
+                layers.append(_clean_banner(ly, i))
+                continue
             layers.append({"id": str(ly.get("id") or "L%d" % i)[:20], "sprite": check_id(ly["sprite"]),
                            "x": float(ly.get("x", 0.5)), "y": float(ly.get("y", 0.95)),
                            "h": max(0.02, min(3.0, float(ly.get("h", 0.7)))), "flip": bool(ly.get("flip")),
                            "shadow": bool(ly.get("shadow", True)), "tint": max(0.0, min(1.0, float(ly.get("tint", 0.14)))),
                            "opacity": max(0.0, min(1.0, float(ly.get("opacity", 1.0)))),
                            "rot": _tilt(ly.get("rot", 0.0))})
+            if ly.get("view") in ("front", "back"):          # battle stage: which way the figure faces, and the art for each view
+                layers[-1]["view"] = ly["view"]
+            if isinstance(ly.get("views"), dict):
+                layers[-1]["views"] = {v: check_id(ly["views"][v]) for v in ("front", "back") if ly["views"].get(v)}
+            if ly.get("view_fallback"):
+                layers[-1]["view_fallback"] = True
         except (KeyError, TypeError, ValueError, AttributeError):
             raise StoreError("layer %d is malformed" % i)
     out["layers"] = layers

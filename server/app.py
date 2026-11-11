@@ -211,6 +211,8 @@ def _scales(scene):
     """{sprite id: scale} for the sprites a scene uses that have a scale set."""
     out = {}
     for ly in scene["layers"]:
+        if ly.get("type") == "banner":
+            continue
         m = store.get_meta("sprites", ly["sprite"]) if ly["sprite"] not in out else None
         if m and m.get("scale"):
             out[ly["sprite"]] = float(m["scale"])
@@ -518,6 +520,8 @@ def scene_arrange(sid):
     s = store.clean_scene(s)
     if len(s["layers"]) < 2:
         raise store.StoreError("arranging needs at least 2 layers")
+    if any(ly.get("type") == "banner" for ly in s["layers"]):
+        raise store.StoreError("remove the banner layers before arranging")
     focal = b.get("focal")
     if not isinstance(focal, str) or focal not in [ly["id"] for ly in s["layers"]]:
         raise store.StoreError("focal must be the id of a layer in this scene")
