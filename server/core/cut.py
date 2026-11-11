@@ -11,7 +11,7 @@ import os
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from . import store
+from . import banner, store
 
 
 def load(data):
@@ -118,7 +118,11 @@ def composite(scene, load_bg, load_sprite, scales=None):
     bg = load_bg(scene["background"]["id"]) if scene.get("background") else None
     frame = cover(bg.convert("RGB"), (W, H)) if bg else Image.new("RGB", (W, H), (214, 208, 196))
     avg = average(frame)
+    banners = []
     for ly in scene["layers"]:
+        if ly.get("type") == "banner":       # lettering overlays go on top of every sprite, in layer order
+            banners.append(ly)
+            continue
         spr = load_sprite(ly["sprite"])
         if spr is None:
             continue
@@ -151,4 +155,6 @@ def composite(scene, load_bg, load_sprite, scales=None):
             frame.paste(Image.new("RGB", (W, H), (30, 24, 20)), (0, 0),
                         _shadow((W, H), int(ly["x"] * W), int(ly["y"] * H) - 2, shadow_w))
         frame.paste(spr, (x, y), spr)
+    for ly in banners:
+        banner.paste_banner(frame, ly)
     return frame

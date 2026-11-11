@@ -1,0 +1,4 @@
+{
+  "whimsical_ribbon": {"id": "whimsical_ribbon", "name": "Whimsical ribbon", "shape": "ribbon", "font": "DejaVuSans-Bold.ttf", "fill": "#ffd23f", "outline": "#2b2d42", "wobble": 0.35},
+  "comic_burst": {"id": "comic_burst", "name": "Comic burst", "shape": "burst", "font": "DejaVuSans-Bold.ttf", "fill": "#ff595e", "outline": "#1d1d1d", "wobble": 0.2}
+}
