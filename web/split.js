@@ -179,8 +179,8 @@ const spClearPreview = () => { SP.preview = null; $('splitPreview').hidden = tru
 // Show a preview result (the same JSON whether it came straight back or from a job that finished while the page was away).
 function spShowPreview(r) {
   SP.preview = r.sprites;
-  $('splitPrevCards').innerHTML = r.sprites.map((s, i) => `<div class="card2 pcard" style="border-top-color:${spColor(spCardNo(s.name, i))}"><div class="pic checker"><img alt="${esc(s.name)}" src="${s.png}"></div>
-    <div class="bar"><input type="checkbox" class="spKeep" data-i="${i}" checked title="Save this one"><input type="text" class="spName" data-i="${i}" value="${esc(s.name)}" style="flex:1;min-width:0"></div>
+  $('splitPrevCards').innerHTML = r.sprites.map((s, i) => `<div class="card2 pcard" style="border-top-color:${spColor(spCardNo(s.name, i))}">
+    <div class="bar"><input type="checkbox" class="spKeep" data-i="${i}" checked title="Save this one"><img class="checker" alt="${esc(s.name)}" src="${s.png}" style="width:120px;max-width:40%;height:auto;flex:0 0 auto"><input type="text" class="spName" data-i="${i}" value="${esc(s.name)}" style="flex:1;min-width:0"></div>
     <div class="muted"><span class="chip" style="background:${spColor(spCardNo(s.name, i))}">box ${spCardNo(s.name, i)}</span> ${s.w} x ${s.h}</div></div>`).join('');
   document.querySelectorAll('.spKeep').forEach(c => { c.onchange = spCount; }); spCount();
   $('splitPreview').hidden = false; $('splitPreview').scrollIntoView({block: 'nearest'});
