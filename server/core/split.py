@@ -228,3 +228,58 @@ def split_characters(img, boxes, use_photocraft=True):
         except ValueError:          # nothing left (the other characters' outlines covered all of it): skip, do not lose the rest
             out.append(None)
     return out, used
+
+
+OVERLAP_FRACTION = 0.05     # a box overlapping another character's box by more than this share of the smaller box is flagged
+MIN_BLOB_FRACTION = 0.15    # a separate alpha blob at least this share of the largest one counts as a second subject
+
+
+def flag_multi_subject(boxes, masks):
+    """Flag sprites that probably hold more than one subject. Pure: no model calls.
+
+    boxes: [[x, y, w, h, character], ...]. masks: 2D alpha arrays aligned by index with boxes (masks[i] belongs to
+    boxes[i]); a None or short masks list skips the component check for the missing entries.
+
+    -> [{"character": n, "reasons": [...]}] sorted by character, only for flagged characters; [] when clean.
+    Reasons: "overlaps character N" (a box overlaps another character's box by more than OVERLAP_FRACTION of the
+    smaller box) and "multiple_components" (the alpha has more than one blob >= MIN_BLOB_FRACTION of the largest)."""
+    import numpy as np
+    from scipy import ndimage
+
+    reasons = {}
+
+    def add(ch, reason):
+        lst = reasons.setdefault(ch, [])
+        if reason not in lst:
+            lst.append(reason)
+
+    items = [(int(b[4]), [float(v) for v in b[:4]]) for b in boxes]
+    for i, (ci, bi) in enumerate(items):
+        for j in range(i + 1, len(items)):
+            cj, bj = items[j]
+            if ci == cj:
+                continue
+            x0, y0 = max(bi[0], bj[0]), max(bi[1], bj[1])
+            x1 = min(bi[0] + bi[2], bj[0] + bj[2])
+            y1 = min(bi[1] + bi[3], bj[1] + bj[3])
+            inter = max(0.0, x1 - x0) * max(0.0, y1 - y0)
+            smaller = min(bi[2] * bi[3], bj[2] * bj[3])
+            if smaller <= 0 or inter <= 0:
+                continue
+            if inter / smaller > OVERLAP_FRACTION:
+                add(ci, "overlaps character %d" % cj)
+                add(cj, "overlaps character %d" % ci)
+
+    for k, (ch, _) in enumerate(items):
+        if masks is None or k >= len(masks) or masks[k] is None:
+            continue
+        a = np.asarray(masks[k]) > 0
+        if not a.any():
+            continue
+        lab, n = ndimage.label(a)          # default structuring element: 4-connected
+        sizes = np.bincount(lab.ravel())[1:]
+        big = int(np.sum(sizes >= MIN_BLOB_FRACTION * sizes.max()))
+        if big > 1:
+            add(ch, "multiple_components")
+
+    return [{"character": ch, "reasons": reasons[ch]} for ch in sorted(reasons)]
