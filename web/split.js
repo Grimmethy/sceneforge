@@ -1,25 +1,25 @@
 'use strict';
 // "Split an image into characters": draw a box per character on an uploaded image, the server cuts each out
 // (POST /api/sprites/split) and the new sprites appear in the library. Needs app.js's $, api, say-style helpers.
-const SP = {file: null, img: null, boxes: [], sel: -1, drag: null, scale: 1, partOf: null};   // box = [x, y, w, h, character #]
+const SP = {file: null, img: null, boxes: [], sel: -1, drag: null, scale: 1, partOf: null, zoomOpen: false};   // box = [x, y, w, h, character #]
 const SP_COLORS = ['#3fd2ff', '#ff7a3f', '#7dff6b', '#ff4fd8', '#ffe14a', '#9b7bff', '#4ff0c0', '#ff6b6b', '#c0c0c0', '#8fb0ff', '#ffb36b', '#b6ff6b'];
 const spColor = g => SP_COLORS[(g - 1) % SP_COLORS.length];
 const spNextGroup = () => SP.boxes.reduce((m, b) => Math.max(m, b[4]), 0) + 1;
 const spIsPart = i => SP.boxes.findIndex(b => b[4] === SP.boxes[i][4]) !== i;   // not the first box of its character
 const spCv = () => $('splitCanvas');
 
-function splitDraw() {
-  const cv = spCv(), x = cv.getContext('2d');
+function splitDraw(cv = spCv(), scale = SP.scale) {
+  const x = cv.getContext('2d');
   if (!SP.img) return;
   x.drawImage(SP.img, 0, 0, cv.width, cv.height);
   SP.boxes.concat(SP.drag ? [SP.drag] : []).forEach((b, i) => {
     const on = i === SP.sel, g = b[4] || (SP.partOf || spNextGroup());
     x.lineWidth = on ? 4 : 2; x.strokeStyle = spColor(g); x.setLineDash(i < SP.boxes.length && spIsPart(i) ? [6, 4] : []);
-    x.strokeRect(b[0] * SP.scale, b[1] * SP.scale, b[2] * SP.scale, b[3] * SP.scale);
-    x.fillStyle = x.strokeStyle; x.font = '14px sans-serif'; x.fillText(String(g) + (i < SP.boxes.length && spIsPart(i) ? ' (part)' : ''), b[0] * SP.scale + 4, b[1] * SP.scale + 16);
+    x.strokeRect(b[0] * scale, b[1] * scale, b[2] * scale, b[3] * scale);
+    x.fillStyle = x.strokeStyle; x.font = '14px sans-serif'; x.fillText(String(g) + (i < SP.boxes.length && spIsPart(i) ? ' (part)' : ''), b[0] * scale + 4, b[1] * scale + 16);
   });
   if (SP.sel >= 0 && SP.boxes[SP.sel]) {                       // handles: 4 corners + 4 edge midpoints
-    const [bx, by, bw, bh] = SP.boxes[SP.sel].map(v => v * SP.scale);
+    const [bx, by, bw, bh] = SP.boxes[SP.sel].map(v => v * scale);
     x.setLineDash([]); x.fillStyle = '#fff'; x.strokeStyle = '#000'; x.lineWidth = 1.5;
     for (const [hx, hy] of [[bx, by], [bx + bw / 2, by], [bx + bw, by], [bx, by + bh / 2], [bx + bw, by + bh / 2], [bx, by + bh], [bx + bw / 2, by + bh], [bx + bw, by + bh]]) {
       x.fillRect(hx - 4, hy - 4, 8, 8); x.strokeRect(hx - 4, hy - 4, 8, 8);
@@ -42,6 +42,24 @@ function splitLoad(file) {
     $('splitBox').open = true; cv.scrollIntoView({behavior: 'smooth', block: 'center'});     // the image sits below the hint text: bring it on screen
   };
   img.src = URL.createObjectURL(file);
+}
+
+// ---- zoom overlay: the same splitDraw, painted larger into #split-zoom-canvas (sized to the viewport width) ----------------
+function spZoomPaint() {
+  const zc = $('split-zoom-canvas');
+  if (!zc || !SP.img) return;
+  const scale = window.innerWidth / SP.img.naturalWidth;
+  zc.width = Math.round(SP.img.naturalWidth * scale); zc.height = Math.round(SP.img.naturalHeight * scale);
+  splitDraw(zc, scale);
+}
+function splitZoomOpen() {
+  const z = $('split-zoom');
+  if (!z || !SP.img) return;
+  SP.zoomOpen = true; z.hidden = false; spZoomPaint();
+}
+function splitZoomClose() {
+  const z = $('split-zoom');
+  SP.zoomOpen = false; if (z) z.hidden = true;
 }
 
 const splitPos = e => { const r = spCv().getBoundingClientRect(); return [(e.clientX - r.left) * spCv().width / r.width / SP.scale, (e.clientY - r.top) * spCv().height / r.height / SP.scale]; };
@@ -142,6 +160,24 @@ async function spJob(path, body, label, kind) {
 $('splitZoom').onclick = () => {                      // full size inside the scrolling wrapper, for placing boxes on a small screen
   SP.zoom = !SP.zoom; spCv().style.maxWidth = SP.zoom ? 'none' : '100%'; $('splitZoom').textContent = SP.zoom ? 'Fit' : 'Zoom';
 };
+// Enlarge button, plus a click (not a drag) on the small canvas that hits no box: open the zoom. Box selection keeps working.
+const spEnlarge = $('splitEnlarge');
+if (spEnlarge) spEnlarge.onclick = splitZoomOpen;
+let spDownAt = null;
+spCv().addEventListener('pointerdown', e => { spDownAt = [e.clientX, e.clientY]; });
+spCv().addEventListener('click', e => {
+  if (!spDownAt || Math.hypot(e.clientX - spDownAt[0], e.clientY - spDownAt[1]) > 5) return;
+  if (splitHit(splitPos(e)) >= 0) return;
+  splitZoomOpen();
+});
+// Close: the backdrop (the overlay element itself) or any button inside it. Clicks on the zoomed canvas do not close.
+const spZoomEl = $('split-zoom');
+if (spZoomEl) spZoomEl.addEventListener('click', e => {
+  if (e.target === spZoomEl || (e.target.closest && e.target.closest('button'))) splitZoomClose();
+});
+// Redraw on resize only while the overlay is open (event-driven, no timers).
+window.addEventListener('resize', () => { if (SP.zoomOpen) spZoomPaint(); });
+
 $('splitEdit').onclick = () => {
   const on = spCv().classList.toggle('edit'); $('splitEdit').textContent = 'Edit boxes: ' + (on ? 'on' : 'off'); $('splitEdit').classList.toggle('primary', on);
 };
