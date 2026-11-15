@@ -51,8 +51,14 @@ function renderAssets() {
     <div class="meta"><b>${esc(a.name)}</b>${isNew(a) ? ' <span class="chip new">new</span>' : ''}<div class="muted">${esc(a.source || '')}${a.edited ? ' · edited' : ''}${a.seed != null ? ' · seed ' + a.seed : ''}</div>
     <div class="bar" style="margin:4px 0 0">${kind === 'sprites' ? `<button class="small" data-edit="${esc(a.id)}">Edit</button>` : ''}<button class="small" data-ren="${kind}:${esc(a.id)}">Rename</button><button class="small" data-del="${kind}:${esc(a.id)}">Delete</button></div></div></div>`;
   const q = ($('spFilter').value || '').trim().toLowerCase();
-  const shown = q ? S.sprites.filter(a => (a.name || '').toLowerCase().includes(q)) : S.sprites;
-  $('spCards').innerHTML = shown.map(a => card('sprites', a)).join('') || `<p class="muted">${q ? 'No sprite name contains "' + esc(q) + '".' : 'No sprites yet.'}</p>`;
+  const matches = a => !q || (a.name || '').toLowerCase().includes(q);
+  const shown = S.sprites.filter(matches);
+  // Non-matching cards stay in the DOM but get the hidden attribute (so their Edit/Rename/Delete handlers still bind).
+  $('spCards').innerHTML = shown.length ? S.sprites.map(a => { const h = card('sprites', a); return matches(a) ? h : h.replace('class="card2 ', 'hidden class="card2 '); }).join('') : `<p class="muted">${q ? 'No sprite name contains "' + esc(q) + '".' : 'No sprites yet.'}</p>`;
+  // 'N shown' count next to the filter box, recomputed on every filter pass (created on first use, so index.html is untouched).
+  let cnt = $('spCount');
+  if (!cnt) { cnt = document.createElement('span'); cnt.id = 'spCount'; cnt.className = 'muted'; $('spFilter').after(cnt); }
+  cnt.textContent = `${shown.length} shown`;
   $('bgCards').innerHTML = S.backgrounds.map(a => card('backgrounds', a)).join('') || '<p class="muted">No backdrops yet.</p>';
   document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openEditor(b.dataset.edit));
   document.querySelectorAll('[data-ren]').forEach(b => b.onclick = async () => {
