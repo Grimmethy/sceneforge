@@ -21,7 +21,17 @@
   const minutes = ms => ms < 90000 ? Math.max(1, Math.round(ms / 1000)) + ' s' : Math.round(ms / 60000) + ' min';
   async function watchSuggest(spriteId, reqId, startedAt, resumed) {
     const mine = ++watching, info = $('rgSuggestInfo'); $('rgSuggest').disabled = true;
-    let waitedStatus = '', since = Date.now();
+    let lastStatus = '', lastSt = null, hinted = false;
+    const ageLabel = ms => ms < 60000 ? '<1 min' : Math.floor(ms / 60000) + ' min';
+    // One-shot hint: a single setTimeout armed when the wait starts. Cleared in finally (done, error, cancel) and on any progress. Never re-armed, no polling timer.
+    let hintTimer = setTimeout(() => { hintTimer = null; hinted = true; paint(); }, 30000);
+    const stopHint = () => { if (hintTimer) clearTimeout(hintTimer); hintTimer = null; };
+    // Renders from the last status. The age is recomputed only when this runs (each status poll or the hint timer), so it can be stale in between.
+    const paint = () => {
+      if (!lastSt) return;
+      const base = lastSt.status === 'writing' ? 'It has described the sprite; writing the prompt' : 'CharacterForge request: waiting for Agent Manager, ' + ageLabel(Date.now() - startedAt);
+      info.textContent = base + (hinted ? '. No progress for 30 s. Check that the Agent Manager pipeline is running and that its task sources are enabled. It may also be busy with other work.' : '…');
+    };
     try {
       for (;;) {
         if (mine !== watching || ed.id !== spriteId) return;          // another sprite or a newer suggestion took over; the stash keeps this one
@@ -35,15 +45,14 @@
           if (st.description) { $('rgSawText').textContent = st.description; $('rgSaw').hidden = false; }
           return;
         }
-        if (st.status !== waitedStatus) { waitedStatus = st.status; since = Date.now(); }
-        const age = minutes(Date.now() - startedAt), stuck = Date.now() - since > (window.SF_STUCK_MS || 90000);
-        info.textContent = (st.status === 'writing' ? 'It has described the sprite; writing the prompt' : 'Agent Manager is looking at the sprite') + ` (waiting ${age})…`
-          + (stuck ? ' Still on this step. If it never moves, check that Agent Manager is running and that character_sprite_describe and character_regen_prompt are ticked in its Job List.' : '');
+        if (lastStatus !== '' && st.status !== lastStatus) { stopHint(); hinted = false; }   // progress: the hint is withdrawn and not re-armed
+        lastStatus = st.status; lastSt = st;
+        paint();
         if (st.description) { $('rgSawText').textContent = st.description; $('rgSaw').hidden = false; }   // the description shows up as soon as step 1 is done
         await sleep(5000);
       }
     } catch (e) { if (mine === watching) info.textContent = 'suggest failed: ' + (e.message || e); }
-    finally { if (mine === watching) $('rgSuggest').disabled = false; }
+    finally { stopHint(); if (mine === watching) $('rgSuggest').disabled = false; }
   }
   $('edRegen').onclick = () => {
     box.hidden = !box.hidden;
