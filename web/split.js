@@ -39,7 +39,7 @@ function splitLoad(file) {
     $('splitAuto').disabled = false; $('splitPeople').disabled = false; splitDraw();
     const kept = spLS.get(SPB);                                      // a detect step that finished while this page was away
     if (kept && kept.file && kept.file[0] === file.name && kept.file[1] === file.size) { spLS.del(SPB); spApplyBoxes(kept.boxes, ' found while you were away (restored)'); }
-    $('splitBox').open = true; cv.scrollIntoView({behavior: 'smooth', block: 'center'});     // the image sits below the hint text: bring it on screen
+    $('splitBox').open = true; cv.scrollIntoView({behavior: 'smooth', block: 'start'});      // the image sits below the hint text: bring its top edge on screen
   };
   img.src = URL.createObjectURL(file);
 }
