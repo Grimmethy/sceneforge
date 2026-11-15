@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SceneForge</title><link rel="stylesheet" href="style.css"></head><body>
+<title>SceneForge</title><link rel="stylesheet" href="style.css"><style>#split-zoom[hidden]{display:none}</style></head><body>
 <header>
   <h1>🎬 SceneForge</h1>
   <nav><button data-view="scenes" class="on">Scenes</button><button data-view="sprites">Sprites</button><button data-view="backgrounds">Backdrops</button><button data-view="squads">Squads</button><button data-view="about">About</button></nav>
@@ -67,7 +67,7 @@
       <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="splitPc" checked> trim overlaps with PhotoCraft outlines</label>
       <button class="primary" id="splitGo" disabled title="Cut the characters out and show them below. Nothing is saved until you press Save.">Preview split</button><span id="splitStatus" class="muted"></span></div>
     <div class="muted">Drag on the image to draw a box round one character (include props, leave the neighbours out as far as you can). Click a box to select it, then drag its edges or corners to resize it, drag inside it to move it, arrow keys nudge it (Shift: 10 px), Delete removes it, Esc deselects; hold Shift to draw a new box over a selected one. Touching characters need a box each. A part hidden behind or in front of another character (a head over someone's legs): select that character, press "Add part to selected", then draw a box round the part; its pixels go to that character only.</div>
-    <div style="overflow:auto;margin-top:8px"><canvas id="splitCanvas" style="max-width:100%;cursor:crosshair;display:none"></canvas></div>
+    <div style="margin-top:8px"><button type="button" id="splitEnlarge" title="Show the split image full screen">Enlarge</button><div style="overflow:auto;margin-top:8px"><canvas id="splitCanvas" style="max-width:100%;cursor:crosshair;display:none"></canvas></div></div>
     <div id="splitPreview" hidden style="margin-top:12px"><b>Preview</b> <span class="muted">(nothing is saved yet: untick what you do not want, rename, then save)</span>
       <div class="cards" id="splitPrevCards" style="margin-top:8px"></div>
       <div class="bar savebar"><button class="primary" id="splitSave">Save selected as sprites</button><button id="splitDiscard">Discard preview</button><span id="splitCount" class="muted"></span><span id="splitSaveStatus" class="muted"></span></div></div>
@@ -138,5 +138,6 @@
   <div class="checker" style="overflow:auto"><canvas id="edCanvas"></canvas></div>
   <div class="muted">Erase paints transparent; "Paint back" restores pixels from the original cut-out. Save writes the sprite.</div>
 </div></div>
+<div id="split-zoom" hidden style="position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.9);overflow:auto;padding:12px;box-sizing:border-box"><button type="button" id="split-zoom-close" style="position:absolute;top:8px;right:8px">Close</button><canvas id="split-zoom-canvas" style="display:block;margin:0 auto;max-width:none"></canvas></div>
 <script src="crowd.js"></script><script src="boxedit.js"></script><script src="tilt.js"></script><script src="scale.js"></script><script src="app.js"></script><script src="split.js"></script><script src="squads.js"></script>
 <script src="edtools-core.js"></script><script src="edtools.js"></script><script src="regen.js"></script><div id="toast" hidden><span id="toastMsg"></span><button id="toastGo" class="small">Show</button><button id="toastX" class="small">Dismiss</button></div></body></html>
