@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SceneForge</title><link rel="stylesheet" href="style.css"><style>#split-zoom[hidden]{display:none}</style></head><body>
+<title>SceneForge</title><link rel="stylesheet" href="style.css"><style>#split-zoom[hidden]{display:none}#splitThumb{width:56px;height:auto;display:none}</style></head><body>
 <header>
   <h1>🎬 SceneForge</h1>
   <nav><button data-view="scenes" class="on">Scenes</button><button data-view="sprites">Sprites</button><button data-view="backgrounds">Backdrops</button><button data-view="squads">Squads</button><button data-view="about">About</button></nav>
@@ -62,7 +62,7 @@
   </div>
   </details>
   <details id="splitBox" open style="margin:12px 0"><summary style="cursor:pointer;padding:6px 0"><b>Split an image into characters</b> <span class="muted">(a scene with several characters, each becomes its own sprite)</span></summary>
-    <div class="bar" style="flex-wrap:wrap;gap:8px;margin:8px 0"><input type="file" id="splitFile" accept="image/*"><button id="splitAuto" disabled title="Boxes round the separate figures (touching characters come out as one box)">Auto-detect</button><button id="splitPeople" disabled title="One box per person, found with OpenPose on the CPU (a minute or two). For crowds where the characters touch; adjust the boxes afterwards.">Find people</button>
+    <div class="bar" style="flex-wrap:wrap;gap:8px;margin:8px 0"><input type="file" id="splitFile" accept="image/*"><img id="splitThumb" alt=""><button id="splitAuto" disabled title="Boxes round the separate figures (touching characters come out as one box)">Auto-detect</button><button id="splitPeople" disabled title="One box per person, found with OpenPose on the CPU (a minute or two). For crowds where the characters touch; adjust the boxes afterwards.">Find people</button>
       <button id="splitDel" disabled>Delete box</button><button id="splitZoom" title="Show the image at full size and scroll around it">Zoom</button><button id="splitEdit" title="On a touchscreen a finger drag scrolls the page. Turn this on to draw and move boxes with your finger instead">Edit boxes: off</button>
       <label style="flex-direction:row;gap:4px;align-items:center" title="Boxes with the same number are parts of one character">Character # <input type="number" id="splitGroup" min="1" max="12" style="width:64px" disabled></label>
       <button id="splitPart" disabled title="Draw another box that belongs to the selected character and takes its pixels from the others (a head in front of someone else's legs)">Add part to selected</button><button id="splitClear" disabled>Clear boxes</button>
