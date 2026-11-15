@@ -360,7 +360,7 @@ const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onlo
 async function openEditor(id) {
   let m = S.sprites.find(s => s.id === id);
   if (!m) { await loadAssets(); m = S.sprites.find(s => s.id === id); }      // opened before the library had loaded
-  if (!m) { fail('that sprite is no longer in the library'); return; }
+  if (!m) { fail(new Error('sprite not in library')); return; }
   ed.id = id; $('edName').textContent = m.name;
   try {
     const [cur, orig] = await Promise.all([loadImg(`/api/sprites/${id}/image?v=${Date.now()}`), loadImg(`/api/sprites/${id}/image?orig=1&v=${Date.now()}`).catch(() => null)]);
