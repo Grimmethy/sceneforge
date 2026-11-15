@@ -10,7 +10,7 @@ const spCv = () => $('splitCanvas');
 
 function splitDraw(cv = spCv(), scale = SP.scale) {
   const x = cv.getContext('2d');
-  if (!SP.img) return;
+  if (!SP.img) { const t = $('splitThumb'); if (t) { t.removeAttribute('src'); t.style.display = 'none'; } return; }
   x.drawImage(SP.img, 0, 0, cv.width, cv.height);
   SP.boxes.concat(SP.drag ? [SP.drag] : []).forEach((b, i) => {
     const on = i === SP.sel, g = b[4] || (SP.partOf || spNextGroup());
@@ -33,7 +33,7 @@ function splitDraw(cv = spCv(), scale = SP.scale) {
 function splitLoad(file) {
   const img = new Image();
   img.onload = () => {
-    spClearPreview(); SP.img = img; SP.file = file; SP.boxes = []; SP.sel = -1; SP.drag = null; SP.op = null; SP.partOf = null;
+    spClearPreview(); SP.img = img; SP.file = file; const thumb = $('splitThumb'); if (thumb) { thumb.src = img.src; thumb.style.display = ''; } SP.boxes = []; SP.sel = -1; SP.drag = null; SP.op = null; SP.partOf = null;
     SP.scale = Math.min(1, 1100 / img.naturalWidth);
     const cv = spCv(); cv.width = Math.round(img.naturalWidth * SP.scale); cv.height = Math.round(img.naturalHeight * SP.scale); cv.style.display = 'block';
     $('splitAuto').disabled = false; $('splitPeople').disabled = false; splitDraw();
