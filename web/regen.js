@@ -12,7 +12,11 @@
   const stash = {
     get(id) { try { const v = JSON.parse(localStorage.getItem('sf-suggest-' + id)); return v && Date.now() - v.at < KEEP_MS ? v : null; } catch (e) { return null; } },
     set(id, v) { try { localStorage.setItem('sf-suggest-' + id, JSON.stringify(v)); } catch (e) { /* storage blocked: it still works for this visit */ } },
+    remove(id) { try { localStorage.removeItem('sf-suggest-' + id); } catch (e) { /* storage blocked */ } },
   };
+  // True once the suggestion for this sprite has finished and its record is still stored (not yet applied or failed).
+  function suggestionReady(spriteId) { const r = stash.get(spriteId); return !!(r && r.complete); }
+  window.suggestionReady = suggestionReady;
   let watching = 0;                                   // token: a newer watch (or another sprite) cancels an older loop
   const minutes = ms => ms < 90000 ? Math.max(1, Math.round(ms / 1000)) + ' s' : Math.round(ms / 60000) + ' min';
   async function watchSuggest(spriteId, reqId, startedAt, resumed) {
@@ -22,10 +26,11 @@
       for (;;) {
         if (mine !== watching || ed.id !== spriteId) return;          // another sprite or a newer suggestion took over; the stash keeps this one
         const st = await api('/api/suggest/' + reqId);
-        if (st.status === 'error') throw new Error(st.error || 'failed');
+        if (st.status === 'error') { stash.remove(spriteId); throw new Error(st.error || 'failed'); }
         if (st.status === 'done') {
           const p = st.proposal;
           if (!$('rgPrompt').value.trim() || !resumed) { $('rgPrompt').value = p.prompt; $('rgNeg').value = p.negative || ''; }
+          stash.set(spriteId, {id: reqId, at: startedAt, complete: true});
           info.textContent = (resumed ? 'Earlier suggestion: ' : '') + (p.match ? `Looks like ${p.name} (${Math.round(p.confidence * 100)}%): ` : 'No existing character matches. ') + (p.reason || '') + (p.outfit ? ` Outfit: ${p.outfit}.` : '');
           if (st.description) { $('rgSawText').textContent = st.description; $('rgSaw').hidden = false; }
           return;
@@ -83,7 +88,7 @@
     if (!job) return;
     try {
       const m = await api(`/api/regenerate/${job.id}/save`, {name: $('rgName').value});
-      await loadAssets(); showOut(false); job = null; $('rgStatus').textContent = 'saved as "' + m.name + '"';
+      stash.remove(ed.id); await loadAssets(); showOut(false); job = null; $('rgStatus').textContent = 'saved as "' + m.name + '"';
     } catch (e) { $('rgStatus').textContent = 'save failed: ' + (e.message || e); }
   };
   $('rgDiscard').onclick = () => { showOut(false); job = null; $('rgStatus').textContent = ''; };
@@ -94,5 +99,7 @@
     watching++; box.hidden = true; showOut(false); job = null;
     for (const f of ['rgPrompt', 'rgNeg']) $(f).value = '';
     $('rgSuggestInfo').textContent = ''; $('rgStatus').textContent = ''; $('rgSaw').hidden = true; $('rgSuggest').disabled = false;
+    const k = stash.get(id);
+    if (k && !k.complete) watchSuggest(id, k.id, k.at, true);
   };
 })();
