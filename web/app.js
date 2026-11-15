@@ -48,11 +48,17 @@ function renderAssets() {
   document.querySelectorAll('[data-sp]').forEach(el => el.onclick = () => addLayer(el.dataset.sp));
   const isNew = a => a.created && Date.now() / 1000 - a.created < 1800;      // made in the last half hour
   const card = (kind, a) => `<div class="card2 ${kind === 'backgrounds' ? 'bgc' : ''} ${S.fresh && S.fresh.has(a.id) ? 'fresh' : ''}" data-card="${esc(a.id)}"><div class="pic ${kind === 'sprites' ? 'checker' : ''}"><img loading="lazy" src="${imgUrl(kind, a.id, a.edited ? Date.now() : a.created)}"></div>
-    <div class="meta"><b>${esc(a.name)}</b>${isNew(a) ? ' <span class="chip new">new</span>' : ''}<div class="muted">${esc(a.source || '')}${a.edited ? ' · edited' : ''}${a.seed != null ? ' · seed ' + a.seed : ''}</div>
+    <div class="meta"><b>${esc(a.name)}</b>${S.fresh && S.fresh.has(a.id) ? ' <span class="chip new">new</span>' : ''}<div class="muted">${esc(a.source || '')}${a.edited ? ' · edited' : ''}${a.seed != null ? ' · seed ' + a.seed : ''}</div>
     <div class="bar" style="margin:4px 0 0">${kind === 'sprites' ? `<button class="small" data-edit="${esc(a.id)}">Edit</button>` : ''}<button class="small" data-ren="${kind}:${esc(a.id)}">Rename</button><button class="small" data-del="${kind}:${esc(a.id)}">Delete</button></div></div></div>`;
   const q = ($('spFilter').value || '').trim().toLowerCase();
-  const shown = q ? S.sprites.filter(a => (a.name || '').toLowerCase().includes(q)) : S.sprites;
-  $('spCards').innerHTML = shown.map(a => card('sprites', a)).join('') || `<p class="muted">${q ? 'No sprite name contains "' + esc(q) + '".' : 'No sprites yet.'}</p>`;
+  const matches = a => !q || (a.name || '').toLowerCase().includes(q);
+  const shown = S.sprites.filter(matches);
+  // Non-matching cards stay in the DOM but get the hidden attribute (so their Edit/Rename/Delete handlers still bind).
+  $('spCards').innerHTML = shown.length ? S.sprites.map(a => { const h = card('sprites', a); return matches(a) ? h : h.replace('class="card2 ', 'hidden class="card2 '); }).join('') : `<p class="muted">${q ? 'No sprite name contains "' + esc(q) + '".' : 'No sprites yet.'}</p>`;
+  // 'N shown' count next to the filter box, recomputed on every filter pass (created on first use, so index.html is untouched).
+  let cnt = $('spCount');
+  if (!cnt) { cnt = document.createElement('span'); cnt.id = 'spCount'; cnt.className = 'muted'; $('spFilter').after(cnt); }
+  cnt.textContent = `${shown.length} shown`;
   $('bgCards').innerHTML = S.backgrounds.map(a => card('backgrounds', a)).join('') || '<p class="muted">No backdrops yet.</p>';
   document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openEditor(b.dataset.edit));
   document.querySelectorAll('[data-ren]').forEach(b => b.onclick = async () => {
@@ -77,7 +83,7 @@ $('spFilter').oninput = () => renderAssets();
 function showFresh(ids) {
   S.fresh = new Set(ids); renderAssets();
   if ($('spFilter').value) { $('spFilter').value = ''; renderAssets(); }
-  const el = document.querySelector(`[data-card="${CSS.escape(ids[0])}"]`);
+  const el = [...document.querySelectorAll('#spCards [data-card]')].find(c => S.fresh.has(c.dataset.card));
   if (el) el.scrollIntoView({behavior: 'smooth', block: 'center'});
 }
 
