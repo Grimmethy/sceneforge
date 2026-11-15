@@ -43,6 +43,7 @@
 <section class="view" id="v-sprites" hidden>
   <div class="bar secnav" id="spNav"><button data-go="spForm">Generate</button><button data-go="splitBox">Split an image</button><button data-go="spCards">Library</button>
     <input type="text" id="spFilter" placeholder="filter library by name" title="Show only library sprites whose name contains this"></div>
+  <details id="spFormBox" style="margin:12px 0"><summary style="cursor:pointer;padding:6px 0"><b>Generate a sprite</b> <span class="muted">(PromptForge)</span></summary>
   <div class="form" id="spForm">
     <label>Character<select id="spChar"></select></label>
     <label>Condition<select id="spCond"></select></label>
@@ -59,6 +60,7 @@
       <span class="grow"></span><label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" id="upCut" checked> cut out background</label>
       <input type="file" id="spFile" accept="image/*" multiple></div>
   </div>
+  </details>
   <details id="splitBox" open style="margin:12px 0"><summary style="cursor:pointer;padding:6px 0"><b>Split an image into characters</b> <span class="muted">(a scene with several characters, each becomes its own sprite)</span></summary>
     <div class="bar" style="flex-wrap:wrap;gap:8px;margin:8px 0"><input type="file" id="splitFile" accept="image/*"><button id="splitAuto" disabled title="Boxes round the separate figures (touching characters come out as one box)">Auto-detect</button><button id="splitPeople" disabled title="One box per person, found with OpenPose on the CPU (a minute or two). For crowds where the characters touch; adjust the boxes afterwards.">Find people</button>
       <button id="splitDel" disabled>Delete box</button><button id="splitZoom" title="Show the image at full size and scroll around it">Zoom</button><button id="splitEdit" title="On a touchscreen a finger drag scrolls the page. Turn this on to draw and move boxes with your finger instead">Edit boxes: off</button>
