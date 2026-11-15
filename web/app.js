@@ -75,7 +75,7 @@ function renderAssets() {
 
 // ---- sprites tab: section bar + library filter ----------------------------------------------
 document.querySelectorAll('#spNav [data-go]').forEach(b => b.onclick = () => {
-  const t = $(b.dataset.go); if (t.tagName === 'DETAILS') t.open = true;
+  const t = $(b.dataset.go); const box = t.closest('details'); if (box) box.open = true;
   t.scrollIntoView({behavior: 'smooth', block: 'start'});
 });
 $('spFilter').oninput = () => renderAssets();
