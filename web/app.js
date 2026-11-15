@@ -48,7 +48,7 @@ function renderAssets() {
   document.querySelectorAll('[data-sp]').forEach(el => el.onclick = () => addLayer(el.dataset.sp));
   const isNew = a => a.created && Date.now() / 1000 - a.created < 1800;      // made in the last half hour
   const card = (kind, a) => `<div class="card2 ${kind === 'backgrounds' ? 'bgc' : ''} ${S.fresh && S.fresh.has(a.id) ? 'fresh' : ''}" data-card="${esc(a.id)}"><div class="pic ${kind === 'sprites' ? 'checker' : ''}"><img loading="lazy" src="${imgUrl(kind, a.id, a.edited ? Date.now() : a.created)}"></div>
-    <div class="meta"><b>${esc(a.name)}</b>${isNew(a) ? ' <span class="chip new">new</span>' : ''}<div class="muted">${esc(a.source || '')}${a.edited ? ' · edited' : ''}${a.seed != null ? ' · seed ' + a.seed : ''}</div>
+    <div class="meta"><b>${esc(a.name)}</b>${S.fresh && S.fresh.has(a.id) ? ' <span class="chip new">new</span>' : ''}<div class="muted">${esc(a.source || '')}${a.edited ? ' · edited' : ''}${a.seed != null ? ' · seed ' + a.seed : ''}</div>
     <div class="bar" style="margin:4px 0 0">${kind === 'sprites' ? `<button class="small" data-edit="${esc(a.id)}">Edit</button>` : ''}<button class="small" data-ren="${kind}:${esc(a.id)}">Rename</button><button class="small" data-del="${kind}:${esc(a.id)}">Delete</button></div></div></div>`;
   const q = ($('spFilter').value || '').trim().toLowerCase();
   const matches = a => !q || (a.name || '').toLowerCase().includes(q);
@@ -83,7 +83,7 @@ $('spFilter').oninput = () => renderAssets();
 function showFresh(ids) {
   S.fresh = new Set(ids); renderAssets();
   if ($('spFilter').value) { $('spFilter').value = ''; renderAssets(); }
-  const el = document.querySelector(`[data-card="${CSS.escape(ids[0])}"]`);
+  const el = [...document.querySelectorAll('#spCards [data-card]')].find(c => S.fresh.has(c.dataset.card));
   if (el) el.scrollIntoView({behavior: 'smooth', block: 'center'});
 }
 
