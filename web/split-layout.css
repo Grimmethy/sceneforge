@@ -1,0 +1,41 @@
+/* Phone layout for the split preview (max-width 480px only; desktop layout is unchanged). */
+@media (max-width: 480px) {
+  /* Preview cards: two columns instead of one. */
+  #splitPrevCards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  /* Bound each thumbnail so tall sprites do not dominate the grid. */
+  #splitPrevCards .pcard img.checker {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: 160px;
+    aspect-ratio: 1 / 1;
+    object-fit: contain;
+  }
+
+  /* 44px touch targets for the keep checkbox and the name input. */
+  #splitPrevCards .pcard input.spKeep,
+  #splitPrevCards .pcard input.spName {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* Sticky action bar pinned to the bottom of the viewport. Opaque background, no alpha. */
+  .split-bar {
+    position: sticky;
+    bottom: 0;
+    background: #ffffff;
+    z-index: 10;
+  }
+
+  /* Header for the "N found" line. Styling only: no display, position, or grid. */
+  .split-found {
+    font-weight: 600;
+    padding: 8px 0;
+  }
+}
