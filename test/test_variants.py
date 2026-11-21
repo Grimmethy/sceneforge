@@ -134,6 +134,25 @@ class VariantResolutionTest(unittest.TestCase):
                     gen.resolve_variants(dict(BASE, **extra))
                 self.assertIn(needle, str(cm.exception))
 
+    def test_seed_zero_is_kept_and_the_next_item_does_not_inherit_the_top_level_seed(self):
+        items = gen.resolve_variants(dict(BASE, seed=7, variants=[{"seed": 0}, {}]))
+        self.assertEqual(items[0]["params"]["seed"], 0)
+        self.assertEqual(items[0]["spec"]["seed"], 0)
+        self.assertNotEqual(items[1]["spec"]["seed"], 7)
+
+    def test_two_items_with_seed_zero_both_keep_zero(self):
+        items = gen.resolve_variants(dict(BASE, variants=[{"seed": 0}, {"seed": 0}]))
+        for it in items:
+            self.assertEqual(it["params"]["seed"], 0)
+            self.assertEqual(it["spec"]["seed"], 0)
+
+    def test_seed_none_or_empty_string_gets_a_fresh_seed_and_no_seed_key_in_params(self):
+        for val in (None, ""):
+            with self.subTest(seed=val):
+                items = gen.resolve_variants(dict(BASE, variants=[{"seed": val}]))
+                self.assertNotIn("seed", items[0]["params"])
+                self.assertIsInstance(items[0]["spec"]["seed"], int)
+
 
 class VariantApiTest(unittest.TestCase):
     def setUp(self):
