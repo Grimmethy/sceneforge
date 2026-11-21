@@ -204,8 +204,9 @@ def sprite_spec(p):
         except KeyError:
             raise ValueError("unknown pose %r (have: %s)" % (pose, ", ".join(poses.names() + ["none"])))   # was a KeyError: a 500 from the route
         spec["skeleton"] = {"people": people}
-        spec["cn_strength"] = float(p.get("cn_strength") or 0.9)
-        spec["cn_end"] = float(p.get("cn_end") or 0.8)
+        cs, ce = p.get("cn_strength"), p.get("cn_end")   # an explicit 0 is a real value, only absent/None/"" mean the default
+        spec["cn_strength"] = float(0.9 if cs in (None, "") else cs)
+        spec["cn_end"] = float(0.8 if ce in (None, "") else ce)
     return spec
 
 
