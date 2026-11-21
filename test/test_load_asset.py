@@ -43,6 +43,31 @@ class LoadAssetTest(unittest.TestCase):
         with self.assertRaises(store.StoreError):
             store.load_asset("scenes", "anything")
 
+    def test_load_asset_unknown_kind_is_not_asset_missing(self):
+        with self.assertRaises(store.StoreError) as cm:
+            store.load_asset("scenes", "anything")
+        self.assertNotIsInstance(cm.exception, store.AssetMissing)
+
+    def test_read_asset_missing_file_raises_asset_missing(self):
+        for kind in store.KINDS:
+            with self.subTest(kind=kind):
+                with self.assertRaises(store.AssetMissing) as cm:
+                    store.read_asset(kind, "no-such-asset")
+                self.assertIsInstance(cm.exception, store.StoreError)
+
+    def test_read_asset_unknown_kind_raises_plain_store_error(self):
+        with self.assertRaises(store.StoreError) as cm:
+            store.read_asset("scenes", "anything")
+        self.assertNotIsInstance(cm.exception, store.AssetMissing)
+
+    def test_load_asset_independent_of_error_message(self):
+        """Absence is detected by exception type, not wording."""
+        with mock.patch.object(store, "read_asset", side_effect=store.AssetMissing("different wording")):
+            self.assertIsNone(store.load_asset("sprites", "x"))
+        with mock.patch.object(store, "read_asset", side_effect=store.StoreError("no asset file for x")):
+            with self.assertRaises(store.StoreError):
+                store.load_asset("sprites", "x")
+
     def test_load_asset_uses_relative_import(self):
         """The function-level import must be `from . import cut`, never bare `import cut`."""
         import inspect

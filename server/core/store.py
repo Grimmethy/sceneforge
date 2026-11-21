@@ -26,6 +26,10 @@ class StoreError(ValueError):
     pass
 
 
+class AssetMissing(StoreError):
+    """The asset kind is valid but the file is absent."""
+
+
 def _dir(kind):
     d = os.path.join(DATA, kind)
     os.makedirs(d, exist_ok=True)
@@ -97,26 +101,25 @@ def save_asset(kind, png_bytes, name, meta=None, orig_bytes=None, aid=None):
 
 
 def read_asset(kind, aid, orig=False):
-    """Return the raw bytes of the stored asset (or its original) for kind/aid; raise StoreError if the file does not exist."""
+    """Return the raw bytes of the stored asset (or its original) for kind/aid; raise AssetMissing (a StoreError) if the file does not exist, plain StoreError for an unknown kind."""
     if kind not in KINDS:
         raise StoreError("unknown asset kind: %r" % (kind,))
     p = asset_path(kind, aid, orig=orig)
     if not os.path.isfile(p):
-        raise StoreError("no %s file for %s" % ("original" if orig else "asset", aid))
+        raise AssetMissing("no %s file for %s" % ("original" if orig else "asset", aid))
     with open(p, "rb") as fh:
         return fh.read()
 
 
 def load_asset(kind, aid):
     """Return a decoded asset (PIL Image) for kind/aid, or None if the file is absent.
-    Raises StoreError for unknown kinds (the same StoreError `read_asset` raises)."""
-    if kind not in KINDS:
-        raise StoreError("unknown asset kind: %r" % (kind,))
-    p = asset_path(kind, aid)
-    if not os.path.isfile(p):
+    Raises StoreError for unknown kinds. Absence is signalled by exception type (AssetMissing), never by message text."""
+    try:
+        data = read_asset(kind, aid)
+    except AssetMissing:
         return None
     from . import cut
-    return cut.load(read_asset(kind, aid))
+    return cut.load(data)
 
 
 def update_meta(kind, aid, drop=(), **fields):
