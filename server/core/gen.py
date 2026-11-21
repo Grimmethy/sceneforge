@@ -254,6 +254,11 @@ MAX_VARIANTS = 8
 VARIANT_FIELDS = ("pose", "action", "expression", "condition", "seed", "name")
 
 
+def _given(v):
+    # 0, 0.0 and False are real values (e.g. seed 0); only None and "" mean "not given".
+    return v is not None and not (isinstance(v, str) and v == "")
+
+
 def resolve_variants(params):
     """[{params, name, pose, spec}] for a crowd set, every item validated NOW (raises ValueError naming the item) so a bad item fails
     the request instead of the job. An item inherits everything from the top level except `seed` (it uses its own or a fresh random
@@ -272,7 +277,7 @@ def resolve_variants(params):
         if unknown:
             raise ValueError("variant %d: unknown field %s (allowed: %s)" % (i, ", ".join(unknown), ", ".join(VARIANT_FIELDS)))
         p = dict(base)
-        p.update({k: v for k, v in it.items() if v is not None and v != ""})
+        p.update({k: v for k, v in it.items() if _given(v)})
         try:
             spec = sprite_spec(p)
         except ValueError as e:
