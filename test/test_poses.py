@@ -165,6 +165,35 @@ class GranaryPosesTest(unittest.TestCase):
         self.assertTrue(0.3 * poses.SPRITE_H < p["nose"][1] < 0.55 * poses.SPRITE_H)    # head lower than a standing figure's
 
 
+class ControlNetStrengthTest(unittest.TestCase):
+    """sprite_spec must keep an explicit 0 for cn_strength / cn_end; only absent, None or \"\" mean the default."""
+
+    def spec(self, **kw):
+        return gen.sprite_spec(dict({"character": "Nobody", "pose": "stand"}, **kw))
+
+    def test_explicit_zero_is_kept(self):
+        s = self.spec(cn_strength=0, cn_end=0)
+        self.assertEqual((s["cn_strength"], s["cn_end"]), (0.0, 0.0))
+
+    def test_absent_gives_the_defaults(self):
+        s = self.spec()
+        self.assertEqual((s["cn_strength"], s["cn_end"]), (0.9, 0.8))
+
+    def test_none_and_empty_string_give_the_defaults(self):
+        for v in (None, ""):
+            s = self.spec(cn_strength=v, cn_end=v)
+            self.assertEqual((s["cn_strength"], s["cn_end"]), (0.9, 0.8), repr(v))
+
+    def test_non_zero_values_pass_through(self):
+        s = self.spec(cn_strength=0.5, cn_end=0.3)
+        self.assertEqual((s["cn_strength"], s["cn_end"]), (0.5, 0.3))
+
+    def test_pose_none_has_no_control_net_keys(self):
+        s = self.spec(pose="none", cn_strength=0)
+        self.assertNotIn("cn_strength", s)
+        self.assertNotIn("cn_end", s)
+
+
 class ExistingPosesUnchangedTest(unittest.TestCase):
     def test_stand_cower_arm_up_are_byte_for_byte_what_they_were(self):
         self.assertEqual(golden("stand"), "1db4bb527d4bbd79")
