@@ -102,6 +102,23 @@ class VariantResolutionTest(unittest.TestCase):
         self.assertNotIn(999, seeds)
         self.assertEqual(len(set(seeds)), 3)
 
+    def test_an_explicit_zero_seed_is_kept_but_none_and_empty_inherit(self):
+        with Harness():
+            items = gen.resolve_variants(dict(BASE, variants=[{"seed": 0}, {"seed": 1}, {"seed": None}, {"seed": ""}]))
+        self.assertEqual(items[0]["params"]["seed"], 0)
+        self.assertEqual(items[0]["spec"]["seed"], 0)
+        self.assertEqual(items[1]["spec"]["seed"], 1)
+        for it in items[2:]:                       # omitted: no seed in params, a fresh random one in the spec
+            self.assertNotIn("seed", it["params"])
+            self.assertIsInstance(it["spec"]["seed"], int)
+
+    def test_an_empty_pose_inherits_the_base_pose_or_stand(self):
+        with Harness():
+            items = gen.resolve_variants(dict(BASE, variants=[{"pose": ""}]))
+            self.assertEqual(items[0]["pose"], "stand")
+            items = gen.resolve_variants(dict(BASE, pose="kick", variants=[{"pose": ""}, {"pose": None}]))
+        self.assertEqual([it["pose"] for it in items], ["kick", "kick"])
+
     def test_resolve_rejects_bad_requests_and_names_the_item(self):
         bad = [
             ({"variants": [{"pose": "no_such_pose"}]}, "variant 1"),
