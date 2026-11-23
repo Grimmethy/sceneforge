@@ -22,3 +22,30 @@ Replace the for-loop with `Promise.all` to run all uploads concurrently. Map eac
 
 Benefits:  
 Total upload time drops from O(n) to O(1) for network I/O, dramatically improving user experience for large sprite sets. The fix uses only existing primitives (`fetch`, `await`, `Promise.all`, `map`) and requires no new dependencies or infrastructure changes.
+
+### AC-2 · False Positive: Polling Loop Misidentified as Parallelization Opportunity
+Strength: Strong
+Snippet:
+```
+  const t = setTimeout(done, ms); document.addEventListener('visibilitychange', onVis);
+});
+async function spWait(jid, label, onTick) {
+  for (;;) {
+    let j;
+    try { j = await api('/api/work/' + jid); }
+    catch (e) {
+```
+
+**Verdict: FALSE POSITIVE**
+
+The flagged loop is a polling loop (`spWait`) that repeatedly calls `api('/api/work/' + jid)` to check whether a single job has completed. Each iteration *must* wait for the previous response before issuing the next request, because:
+
+1. **The loop condition depends on the previous result.** The loop is `for (;;)` — it continues only as long as the API response indicates the job is still in progress. You can't parallelize this; `Promise.all` would fire all N requests simultaneously, all querying the same job state, and you'd have no way to know which (if any) response indicated completion.
+
+2. **This is a single-resource poll, not fan-out.** The loop iterates over time, not over independent items. There's one `jid` being polled, not N independent jobs. Sequential await is the correct pattern for polling.
+
+3. **The surrounding code (setTimeout + visibilitychange handler) confirms this is a wait/poll function.** It's designed to back off and retry until the job finishes — a fundamentally serial pattern.
+
+**What the scanner got wrong:** It assumed "await in a loop" = "could be `Promise.all`". This rule is a heuristic that doesn't distinguish between polling loops (serial by necessity) and fan-out loops (parallelizable). This is the former.
+
+**No fix needed.**
