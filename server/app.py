@@ -40,7 +40,7 @@ INFO = {
         {"method": "GET", "path": "/api/options", "desc": "characters, conditions, expressions, styles, poses for the forms"},
         {"method": "GET", "path": "/api/backgrounds | /api/sprites", "desc": "asset library"},
         {"method": "PATCH", "path": "/api/backgrounds|sprites/<id>", "desc": "{name?, origin?, scale?}: rename, set a sprite's size factor scale 0.2-5 (null clears it; layer h is multiplied by it), and/or record where the asset came from in another forge, origin {forge, slug, file?} (null clears it); shows in the asset's meta"},
-        {"method": "POST", "path": "/api/backgrounds|sprites/generate", "desc": "PromptForge job -> {job_id}; sprites also take `text` (the character's look as raw keywords, instead of the CharacterForge preset) and poses run_0..run_7, an eight-frame run cycle"},
+        {"method": "POST", "path": "/api/backgrounds|sprites/generate", "desc": "PromptForge job -> {job_id}; sprites also take `text` (the character's look as raw keywords, instead of the CharacterForge preset; only accepted with a run pose, run_0..run_7) and the full pose list"},
         {"method": "POST", "path": "/api/backgrounds|sprites/upload?name=", "desc": "raw image body (sprites: ?cutout=1 to cut out)"},
         {"method": "POST", "path": "/api/sprites/detect", "desc": "image body -> boxes of the separate figures in it; ?people=1 finds one box per person with OpenPose instead (CPU, a minute or two, for crowds whose figures touch)"},
         {"method": "GET", "path": "/api/work/<id>", "desc": "state of a background step started with ?async=1 on /api/sprites/detect or /api/sprites/split: {status: queued|running|done|error, elapsed, result|error}; kept an hour"},

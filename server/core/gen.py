@@ -170,6 +170,7 @@ def background_spec(p):
 
 
 MAX_TEXT = 1500
+RUN_POSES = tuple("run_%d" % i for i in range(8))
 
 
 def sprite_spec(p):
@@ -184,6 +185,8 @@ def sprite_spec(p):
         raise ValueError("text is too long (%d characters at most)" % MAX_TEXT)
     if text and p.get("no_props"):
         raise ValueError("text and no_props cannot be combined")
+    if text and pose not in RUN_POSES:
+        raise ValueError("text can only be used with the run poses (run_0..run_7)")
     if text:
         character = {"source": "custom", "name": name, "text": text, "expression": p.get("expression") or "flat", "weight": 1,
                      "outfit": {}, "colors": {}}
