@@ -490,13 +490,6 @@ def scene(sid):
     return (jsonify(s), 200) if s else (jsonify({"error": "not found"}), 404)
 
 
-def _open(kind):
-    def f(aid):
-        p = store.asset_path(kind, aid)
-        return cut.load(open(p, "rb").read()) if os.path.isfile(p) else None
-    return f
-
-
 # (name, default, low, high) for the numbers /arrange accepts; out-of-range values are clamped, not errors
 ARRANGE_NUMBERS = (("radius", 0.2, 0.03, 0.6), ("depth", 0.4, 0.1, 1.0), ("arc_start", 180.0, -720.0, 720.0),
                    ("arc_end", 180.0, -720.0, 720.0), ("depth_scale", 0.25, 0.0, 0.6))
@@ -530,7 +523,7 @@ def scene_arrange(sid):
     if facing not in ("none", "right", "left"):
         raise store.StoreError("facing must be none, right or left")
     gap = _number(b, "min_gap", 0.02, 0.0, 0.3)
-    sprites = _open("sprites")
+    sprites = lambda aid: store.load_asset("sprites", aid)
     aspects = {}
     for ly in s["layers"]:
         im = sprites(ly["sprite"]) if ly["sprite"] not in aspects else None
@@ -583,7 +576,7 @@ def scene_export(sid):
     wh = _size_arg(size) if size is not None else None
     if save and name is not None and not _SHOT_NAME.match(name):
         raise store.StoreError("name must be letters, digits, _ or - (1 to 41 characters, starting with a letter or digit): %r" % name)
-    frame = cut.composite(s, _open("backgrounds"), _open("sprites"), scales=_scales(s))
+    frame = cut.composite(s, lambda aid: store.load_asset("backgrounds", aid), lambda aid: store.load_asset("sprites", aid), scales=_scales(s))
     if box:
         frame = frame.crop(box)
     if wh and wh != frame.size:
