@@ -233,10 +233,15 @@ function renderLayers() {
   $('pR0').onclick = () => { l.rot = 0; touch(); renderLayers(); draw(); };
   $('pSc').onchange = async e => {   // the factor lives on the sprite (every scene that uses it), so it is saved at once, not with the scene
     const v = parseFloat(e.target.value);
+    if (!Number.isFinite(v)) {
+      say('Invalid scale. Please enter a number between ' + SFScale.MIN + ' and ' + SFScale.MAX + '.');
+      e.target.value = SFScale.spriteScale(S.sprites, l.sprite);
+      return;
+    }
     try {
-      const m = await api('/api/sprites/' + encodeURIComponent(l.sprite), {scale: Number.isFinite(v) ? v : null}, 'PATCH');
+      const m = await api('/api/sprites/' + encodeURIComponent(l.sprite), {scale: v}, 'PATCH');
       S.sprites = S.sprites.map(s => s.id === m.id ? m : s); renderLayers(); draw();
-    } catch (err) { e.target.value = SFScale.spriteScale(S.sprites, l.sprite); fail(err); }
+    } catch (err) { e.target.value = SFScale.spriteScale(S.sprites, l.sprite); say('Could not update sprite scale: ' + (err.message || err)); }
   };
   $('pF').onclick = () => { l.flip = !l.flip; touch(); draw(); };
   $('pD').onclick = () => { const c = {...l, id: newLayerId(), x: Math.min(.95, l.x + .06)}; sc.layers.push(c); S.sel = c.id; touch(); renderLayers(); draw(); };
