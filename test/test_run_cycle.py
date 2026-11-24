@@ -157,6 +157,31 @@ class TextCharacterTest(unittest.TestCase):
             gen.sprite_spec(dict(self.BASE, text="a look", no_props=True))
         self.assertIn("no_props", str(e.exception))
 
+    def test_text_rejected_with_non_run_pose(self):
+        base = {"character": "Lucky_the_Pocket_Gnome", "text": "1boy, gnome", "seed": 42}
+        for bad_pose in ("stand", "none", "kick", "cower"):
+            with self.assertRaises(ValueError) as ctx:
+                gen.sprite_spec(dict(base, pose=bad_pose))
+            self.assertIn("run pose", str(ctx.exception).lower())
+        with self.assertRaises(ValueError):
+            gen.sprite_spec(dict(base))   # omitted pose defaults to "stand"
+        with self.assertRaises(ValueError):
+            gen.sprite_spec(dict(base, pose=""))   # blank pose falls back to "stand"
+
+    def test_text_accepted_with_every_run_pose(self):
+        with mock.patch.object(gen, "_req", side_effect=AssertionError("CharacterForge must not be called")):
+            for n in RUN:
+                spec = gen.sprite_spec({"character": "Lucky_the_Pocket_Gnome", "pose": n, "seed": 42, "text": "1boy, gnome"})
+                self.assertEqual(spec["characters"][0]["source"], "custom", n)
+                self.assertEqual(spec["characters"][0]["text"], "1boy, gnome")
+
+    def test_a_non_run_pose_without_text_is_unchanged(self):
+        with mock.patch.object(gen, "_outfit", return_value={"gender": "male"}):
+            spec = gen.sprite_spec({"character": "Lucky_the_Pocket_Gnome", "pose": "stand"})
+            self.assertEqual(spec["characters"][0]["source"], "preset")
+            spec = gen.sprite_spec({"character": "Lucky_the_Pocket_Gnome", "pose": "kick"})
+            self.assertEqual(spec["characters"][0]["source"], "preset")
+
     def test_a_cycle_set_gives_every_frame_the_same_text_and_its_own_pose_and_seed(self):
         params = {"character": "Lucky_the_Pocket_Gnome", "text": "1boy, gnome", "model": "novaFurryXL_ilV140.safetensors", "style": "none",
                   "variants": [{"pose": n, "seed": 42} for n in RUN]}
