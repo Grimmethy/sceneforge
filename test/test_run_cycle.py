@@ -11,6 +11,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
 os.environ.setdefault("SCENEFORGE_DATA", tempfile.mkdtemp(prefix="sf-test-"))
 
+import app as forge  # noqa: E402
 from core import gen, poses  # noqa: E402
 
 RUN = ["run_%d" % i for i in range(8)]
@@ -181,6 +182,13 @@ class TextCharacterTest(unittest.TestCase):
             self.assertEqual(spec["characters"][0]["source"], "preset")
             spec = gen.sprite_spec({"character": "Lucky_the_Pocket_Gnome", "pose": "kick"})
             self.assertEqual(spec["characters"][0]["source"], "preset")
+
+    def test_text_with_non_run_pose_returns_400_via_http(self):
+        c = forge.app.test_client()
+        r = c.post("/api/sprites/generate", json={"character": "Lucky_the_Pocket_Gnome", "text": "1boy, gnome", "pose": "stand"})
+        self.assertEqual(r.status_code, 400, r.get_json())
+        self.assertIn("text", r.get_json()["error"].lower())
+        self.assertIn("run pose", r.get_json()["error"].lower())
 
     def test_a_cycle_set_gives_every_frame_the_same_text_and_its_own_pose_and_seed(self):
         params = {"character": "Lucky_the_Pocket_Gnome", "text": "1boy, gnome", "model": "novaFurryXL_ilV140.safetensors", "style": "none",
