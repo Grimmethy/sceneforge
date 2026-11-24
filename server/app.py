@@ -268,6 +268,7 @@ def asset_generate(kind):
     try:
         jid = gen.start(kind, b, batch=max(1, min(8, int(b.get("batch") or 1))))
     except ValueError as e:
+        # ValueError from gen.sprite_spec (e.g., text with non-run pose) -> 400
         return jsonify({"error": str(e)}), 400
     return jsonify({"job_id": jid})
 
