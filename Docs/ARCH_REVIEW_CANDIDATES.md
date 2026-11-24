@@ -225,3 +225,31 @@ Extract a function that renders one layer and returns its sprite, paste position
 
 Benefits:
 The rules mirrored by the browser version live in one named, testable place, so drift between server and client is easier to spot. The ordering dependency between tilt and shadow width becomes explicit in the function's return values instead of relying on a comment, and `composite` becomes shorter and easier to read.
+
+### AC-17 · Extract layer placement math from `composite`
+Strength: Worth exploring
+Files: server/core/cut.py
+
+Problem:
+`composite` in `server/core/cut.py` is one long function. It computes each layer's size, flip, tint, opacity, rotation pivot, anchor position and shadow inline in a single loop body. The anchor `(x, y)` is computed once and then overwritten inside the `if rot:` branch. `shadow_w` has to be captured before the rotation, and a comment warns about this ordering. The docstring says the arithmetic is mirrored by `web/app.js`. The placement rules (feet at x/y, h as a fraction of the frame, rotation about the bottom centre) are therefore a contract with the browser preview, but that contract has no separate home. It can only be checked by rendering images.
+
+Solution:
+Extract a small placement step, for example `place_layer(ly, sprite_size, W, H)`, that returns the sprite size, anchor and shadow geometry. Keep it separate from the pixel operations (flip, tint, opacity, paste). `composite` would call it per layer and then do the rendering with the values it returns. The rotation and pivot math would live in one place, and the order-dependent variables would no longer be needed. The change stays within `server/core/cut.py`; `web/app.js` is not edited. It is only the reference the extracted function's tests would be checked against, and its contents were not seen here, so that comparison relies on the `composite` docstring.
+
+Benefits:
+The placement rules can be reviewed and tested against the documented behaviour of `web/app.js` without rendering images. The ordering hazard around `shadow_w` and the overwritten anchor disappears. `composite` shrinks to the rendering steps, so changes to either the layout rules or the pixel operations are easier to make safely.
+
+### AC-18 · Remove the no-op flag from `keep_main_figure`
+Strength: Worth exploring
+Files: server/core/cut.py, plus the module that defines `split.keep_owned` (the caller passing `keep_owned_blobs=True`; its path was not provided)
+
+Problem:
+`keep_main_figure(..., keep_owned_blobs=True)` has a flag that turns the whole function into a no-op. The flag exists only so a caller that has already done its own blob cleanup (`split.keep_owned`) can still call this function. The docstring ties the parameter to another module's behaviour. The interface is shallow: that caller must know about the flag and pass it just to cancel the function, and the function has two unrelated behaviours.
+
+Solution:
+First find every call site that passes `keep_owned_blobs=True`; only `split.keep_owned` is known from the docstring, and the caller's code was not seen. Change each such caller to skip the `keep_main_figure` call. Then drop the `keep_owned_blobs` parameter so the function has a single behaviour: keep the main figure. The edit therefore lands in the caller's module as well as in `server/core/cut.py`.
+
+Benefits:
+The interface gets smaller and the docstring no longer needs to refer to another module's behaviour. Callers no longer have to know a cancelling flag exists. The function's behaviour is easier to understand and test, because there is one path instead of two.
+
+NOTE: The AC-002 rating was lowered from Strong to Worth exploring because the caller's code was not seen. The flagged file-list problems were applied.
