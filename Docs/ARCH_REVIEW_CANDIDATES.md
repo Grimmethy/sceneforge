@@ -111,6 +111,12 @@ In `scene_export` pass `lambda aid: store.load_asset("backgrounds", aid)` and `l
 Benefits:
 The export path no longer repeats the resolve/read/decode pattern and `_open` disappears.
 
+**Behavior verification (AC-8):** Compared `_open` and `store.load_asset` implementations:
+- Both return `None` for missing assets (via `os.path.isfile` check in `_open`, via `AssetMissing` catch in `load_asset`)
+- Both decode through `cut.load`
+- Both raise on malformed bytes (no special handling for corrupt files)
+- The behavior is identical for all three cases: missing asset, valid asset, malformed asset
+
 ### AC-9 · Extract sprite_action business logic into a dedicated step helper
 Strength: Strong
 Files: server/app.py
