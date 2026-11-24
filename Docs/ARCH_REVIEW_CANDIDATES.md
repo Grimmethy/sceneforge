@@ -193,3 +193,29 @@ Add a store-level read accessor such as `store.read_asset(kind, aid, orig=False)
 
 Benefits:
 The read path and the write path (`asset_upload`, `sprite_replace`, `_sprite_action_step`) become symmetric — both go through the store's public API rather than the app hand-rolling path resolution and existence logic. Storage-strategy changes (cloud-backed assets, a different folder tree, a `DATA` rename) are contained entirely within `store`. The route handler shrinks and its intent (serve an asset image or 404) is explicit, reducing the surface area that must be updated when the store's internal layout evolves.
+
+### AC-15 · Decouple the pure compositor in cut.py from the store module
+Strength: Worth exploring
+Files: server/core/cut.py
+
+Problem:
+`cut_out_many` imports `store` only to read `store.ROOT` and set `U2NET_HOME` for the rembg model. Everything else in `cut.py` (`composite`, `cover`, `crop_to_content`, `monochrome`) is pure PIL and receives its assets through callbacks such as `load_bg` and `load_sprite`. Because of the module-level `from . import banner, store`, importing the compositor still pulls in the persistence layer. This is a coupling and locality issue, not a bug.
+
+Solution:
+Have the caller pass the model directory into `cut_out_many`, or move the rembg configuration into a small wrapper that owns `U2NET_HOME`. Then `cut.py` no longer needs to import `store`, and the pure image functions stay independent of persistence.
+
+Benefits:
+The compositor can be imported and tested without the storage layer. The storage-agnostic design of `composite` becomes true at the module level, and the only place that knows about the model location is the rembg step.
+
+### AC-16 · Extract per-layer placement and effects from composite's loop
+Strength: Worth exploring
+Files: server/core/cut.py
+
+Problem:
+`composite` does all per-layer work inline in one long loop body: sizing, flip, tint, opacity, rotation pivot math, shadow anchoring and pasting. These steps share mutable `x`, `y` and `spr`. The rotation branch overwrites `x` and `y` after the unrotated values were computed, and the shadow width has to be captured "before any tilt", which only a comment guards. The docstring says this arithmetic is mirrored by `web/app.js`, but the placement math can't be tested or compared without rendering a full scene. I haven't seen `web/app.js`, so the mirroring claim rests on the docstring alone.
+
+Solution:
+Extract a function that renders one layer and returns its sprite, paste position and shadow anchor. `composite` would then handle only layer ordering, the backdrop and the banner passes. Unit tests can target the extracted function directly with small synthetic sprites.
+
+Benefits:
+The rules mirrored by the browser version live in one named, testable place, so drift between server and client is easier to spot. The ordering dependency between tilt and shadow width becomes explicit in the function's return values instead of relying on a comment, and `composite` becomes shorter and easier to read.
