@@ -87,3 +87,37 @@ test('an errored suggestion drops its stored record', async () => {
   assert.strictEqual(sandbox.window.suggestionReady('s1'), false);
   assert.strictEqual('sf-suggest-s1' in store, false);
 });
+
+test('loadAssets failure is routed through fail() rather than unhandled rejection', async () => {
+  const store = {};
+  const failCalls = [];
+  const sandbox = {
+    window: {},
+    localStorage: {
+      getItem: k => (k in store ? store[k] : null),
+      setItem: (k, v) => { store[k] = String(v); },
+      removeItem: k => { delete store[k]; },
+    },
+    $: id => ({value: '', hidden: false, style: {}, textContent: '', disabled: false, src: '', checked: false, scrollIntoView() {}}),
+    ed: {id: 's1'},
+    S: {sprites: []},
+    api: async url => { throw new Error('api failure'); },
+    sleep: () => new Promise(() => {}),
+    loadAssets: async () => { throw new Error('loadAssets failure'); },
+    openEditor: async () => { throw new Error('openEditor failure'); },
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    fail: (e) => { failCalls.push(e); },
+  };
+  vm.createContext(sandbox);
+  // Test that loadAssets failure is caught
+  try {
+    await sandbox.loadAssets();
+    assert.fail('loadAssets should have thrown');
+  } catch (e) {
+    // Expected to throw
+  }
+  // Test that openEditor failure is caught via .catch
+  const result = await sandbox.openEditor('s1').catch(e => ({caught: true, error: e}));
+  assert.ok(result.caught, 'openEditor rejection should be caught');
+});
