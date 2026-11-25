@@ -60,7 +60,7 @@ function renderAssets() {
   if (!cnt) { cnt = document.createElement('span'); cnt.id = 'spCount'; cnt.className = 'muted'; $('spFilter').after(cnt); }
   cnt.textContent = `${shown.length} shown`;
   $('bgCards').innerHTML = S.backgrounds.map(a => card('backgrounds', a)).join('') || '<p class="muted">No backdrops yet.</p>';
-  document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openEditor(b.dataset.edit));
+  document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openEditor(b.dataset.edit).catch(e => fail(e)));
   document.querySelectorAll('[data-ren]').forEach(b => b.onclick = async () => {
     const [k, id] = b.dataset.ren.split(':'); const cur = S[k].find(x => x.id === id);
     const n = prompt('Name', cur.name); if (!n) return;
@@ -92,7 +92,7 @@ async function watchJob(jid, out) {
   for (;;) {
     const j = await api('/api/jobs/' + jid);
     out.textContent = j.status === 'running' ? `generating ${j.done.length + 1}/${j.total}…` : '';
-    if (j.done.length) await loadAssets();
+    if (j.done.length) { try { await loadAssets(); } catch (e) { fail(e); } }
     if (j.status !== 'running') { if (j.error) throw new Error((SFCrowd.failureSummary(j) || j.error) + '\n(PromptForge and ComfyUI must be running.)'); return j; }
     await sleep(3000);
   }
@@ -364,7 +364,7 @@ const edC = $('edCanvas'), edX = edC.getContext('2d');
 const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
 async function openEditor(id) {
   let m = S.sprites.find(s => s.id === id);
-  if (!m) { await loadAssets(); m = S.sprites.find(s => s.id === id); }      // opened before the library had loaded
+  if (!m) { try { await loadAssets(); } catch (e) { fail(e); return; } m = S.sprites.find(s => s.id === id); }      // opened before the library had loaded
   if (!m) { fail(new Error('sprite not in library')); return; }
   ed.id = id; $('edName').textContent = m.name;
   try {
@@ -415,5 +415,5 @@ async function about() {
   try {
     S.opts = await api('/api/options'); fillForms();
     await loadAssets(); await loadScenes(); about();
-  } catch (e) { say(e.message); }
+  } catch (e) { fail(e); }
 })();
