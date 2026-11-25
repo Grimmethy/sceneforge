@@ -111,6 +111,8 @@ In `scene_export` pass `lambda aid: store.load_asset("backgrounds", aid)` and `l
 Benefits:
 The export path no longer repeats the resolve/read/decode pattern and `_open` disappears.
 
+**Correction:** The original AC-8 plan stated `_open` was used only by `scene_export`, but `scene_arrange` also uses `_open` (via `sprites = _open("sprites")`). Following AC-8 literally and deleting `_open` would raise a `NameError` in `POST /api/scenes/<sid>/arrange` at request time. Both call sites must be updated to use `store.load_asset` before `_open` can be removed.
+
 **Behavior verification (AC-8):** Compared `_open` and `store.load_asset` implementations:
 - Both return `None` for missing assets (via `os.path.isfile` check in `_open`, via `AssetMissing` catch in `load_asset`)
 - Both decode through `cut.load`
