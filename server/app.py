@@ -265,10 +265,18 @@ def asset_generate(kind):
             return jsonify({"job_id": gen.start_variants(b)})
         except ValueError as e:
             return jsonify({"error": str(e)}), 400
-    try:
-        jid = gen.start(kind, b, batch=max(1, min(8, int(b.get("batch") or 1))))
-    except ValueError as e:
-        return jsonify({"error": str(e)}), 400
+    if kind == "sprites":
+        # Validate sprite params (text/pose) before starting the job
+        try:
+            spec = gen.sprite_spec(b)
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+        jid = gen.start("sprites", spec, batch=max(1, min(8, int(b.get("batch") or 1))))
+    else:
+        try:
+            jid = gen.start(kind, b, batch=max(1, min(8, int(b.get("batch") or 1))))
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
     return jsonify({"job_id": jid})
 
 
