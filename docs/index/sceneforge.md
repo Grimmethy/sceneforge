@@ -1,10 +1,15 @@
 # sceneforge: repo map
 
 <!-- wiki-index:start -->
+## Written about this repo
+
+- [[doc/agents/codebase-map]]
+
 ## Areas
 
 - [[doc/index/sceneforge-root|./]] -- 6 files
 - [[doc/index/sceneforge-docs|Docs/]] -- 7 files
+- [[doc/index/sceneforge-docs-agents|docs/agents/]] -- 1 file
 - [[doc/index/sceneforge-public-squads|public/squads/]] -- 1 file
 - [[doc/index/sceneforge-server|server/]] -- 1 file
 - [[doc/index/sceneforge-server-core|server/core/]] -- 12 files
