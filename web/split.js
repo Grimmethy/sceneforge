@@ -135,6 +135,8 @@ const spNap = ms => new Promise(res => {
   const t = setTimeout(done, ms); document.addEventListener('visibilitychange', onVis);
 });
 async function spWait(jid, label, onTick) {
+  const started = Date.now(), stallMs = 5 * 60 * 1000;      // log marker only: a job still running after 5 min is noted once, never aborted
+  let stalledWarned = false;
   for (;;) {
     let j;
     try { j = await api('/api/work/' + jid); }
@@ -145,6 +147,7 @@ async function spWait(jid, label, onTick) {
     if (j.status === 'done') return j.result;
     if (j.status === 'error') throw new Error(j.error || 'the step failed');
     if (onTick) onTick(j);
+    if (!stalledWarned && Date.now() - started > stallMs) { stalledWarned = true; console.warn(`${label}: job ${jid} still running after ${Math.round((Date.now() - started) / 1000)} s`); }
     await spNap(3000);
   }
 }
