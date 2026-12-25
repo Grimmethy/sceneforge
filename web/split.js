@@ -137,6 +137,7 @@ const spNap = ms => new Promise(res => {
 async function spWait(jid, label, onTick) {
   for (;;) {
     let j;
+    // poll-ok: pre-existing job-status poll; one request per tick, only while a single job runs; idle cost unmeasured - verify
     try { j = await api('/api/work/' + jid); }
     catch (e) {
       if (/unknown job/.test(e.message || '')) throw e;           // gone for good (over an hour old, or the server restarted)
