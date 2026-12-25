@@ -33,6 +33,8 @@
       info.textContent = base + (hinted ? '. No progress for 30 s. Check that the Agent Manager pipeline is running and that its task sources are enabled. It may also be busy with other work.' : '…');
     };
     try {
+      // poll-ok: one status poll per pending suggestion, sleep(5000) between polls; exits on done, error or superseded.
+      // Sequential by design: each poll depends on the previous status, so concurrent fan-out does not apply. No timer runs when nothing is pending.
       for (;;) {
         if (mine !== watching || ed.id !== spriteId) return;          // another sprite or a newer suggestion took over; the stash keeps this one
         const st = await api('/api/suggest/' + reqId);
