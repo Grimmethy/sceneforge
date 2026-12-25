@@ -10,6 +10,7 @@ Back to the [[doc/index/sceneforge|repo map]].
 
 ## test
 
+- `test/test_architecture_note.py` -- A unittest file verifying that a docs file lists all app routes, core modules, a port, and an upload size.
 - `test/test_arrange.py` -- It contains Python unit tests for the arrange.surround function with helper functions and test cases.
 - `test/test_banner.py` -- It is a Python unittest file testing banner rendering, scene cleaning, and compositing.
 - `test/test_battle.py` -- It defines a unittest class with helper functions and tests for the battle_stage function.
