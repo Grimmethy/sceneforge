@@ -6,7 +6,12 @@ Back to the [[doc/index/sceneforge|repo map]].
 ## regen
 
 - `test/regen-wait.test.js` -- It contains Node tests asserting the absence of an old wait string, the presence of a queued status line, exactly one 30-second setTimeout, and a cleared hint timer.
-- `test/regen.test.js` -- It tests suggestion persistence behavior in web/regen.js using node:test with stubbed DOM and storage.
+- `test/regen.test.js` -- Tests for web/regen.js using node:test, vm, and stubbed globals to verify suggestion polling behavior.
+
+## split
+
+- `test/split-poll.test.js` -- Tests for spWait in web/split.js using node:test with mocked api and spNap.
+- `test/split-zoom.test.js` -- It contains Node.js tests that statically check index.html and split.js for a split zoom overlay implementation.
 
 ## test
 
@@ -37,7 +42,7 @@ Back to the [[doc/index/sceneforge|repo map]].
 - `test/crowd.test.js` -- Tests parseCrowd and failureSummary functions with assertions on parsing, limits, and error summaries.
 - `test/edtools.test.js` -- It tests floodSelect, polygonMask, sideMask, applyMask, extract, and History functions.
 - `test/scale.test.js` -- Tests spriteScale function with valid, invalid, missing, and boundary scale values.
-- `test/split-zoom.test.js` -- It contains Node.js tests that statically check index.html and split.js for a split zoom overlay implementation.
+- `test/spwait.test.js` -- Tests for spNap and spWait extracted from web/split.js, run in a vm sandbox with a fake clock.
 - `test/squads.test.js` -- Tests layoutEngine presets, background removal, compose output, determinism, and metadata structure.
 - `test/tilt.test.js` -- Tests for tilt geometry functions including toLayerSpace, rotatedCorners, clampTilt, and nudgeTilt.
 <!-- wiki-index:end -->
