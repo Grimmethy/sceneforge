@@ -36,6 +36,19 @@ class ArchitectureNoteTest(unittest.TestCase):
         self.assertIn("7439", note, "SCENEFORGE_PORT default 7439 not in note")
         self.assertIn("40 MiB", note, "MAX_UPLOAD default 40 MiB not in note")
 
+    def test_note_setting_rows_match_app_defaults(self):
+        note = _read(NOTE) if os.path.isfile(NOTE) else ""
+        app = _read(APP)
+        port = re.search(r'PORT = int\(os\.environ\.get\("SCENEFORGE_PORT", "(\d+)"\)\)', app)
+        self.assertIsNotNone(port, "PORT default not found in server/app.py")
+        self.assertIn("MAX_UPLOAD = 40 * 1024 * 1024", app, "MAX_UPLOAD default not found in server/app.py")
+        port_rows = [l for l in note.splitlines() if "`SCENEFORGE_PORT`" in l]
+        self.assertTrue(port_rows, "SCENEFORGE_PORT row missing from the note")
+        self.assertIn(port.group(1), port_rows[0], "SCENEFORGE_PORT row does not state the app.py default")
+        upload_rows = [l for l in note.splitlines() if "`MAX_UPLOAD`" in l]
+        self.assertTrue(upload_rows, "MAX_UPLOAD row missing from the note")
+        self.assertIn("40 MiB", upload_rows[0], "MAX_UPLOAD row does not state the 40 MiB default")
+
 
 if __name__ == "__main__":
     unittest.main()
