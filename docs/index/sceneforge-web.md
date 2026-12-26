@@ -11,7 +11,7 @@ Back to the [[doc/index/sceneforge|repo map]].
 ## split
 
 - `web/split-layout.css` -- Styles preview cards in two columns with 160px max-height thumbnails, sticky action bar, and 44px touch targets for screens up to 480px wide.
-- `web/split.js` -- It defines a split image into characters UI with box drawing, zoom, and drag handling.
+- `web/split.js` -- The file defines JavaScript functions and constants for splitting an image into character sprites with interactive box drawing and zooming.
 
 ## other
 
@@ -19,7 +19,7 @@ Back to the [[doc/index/sceneforge|repo map]].
 - `web/boxedit.js` -- It exports a pure geometry module with functions to determine grab handles, apply drag transformations, and compute CSS cursors for boxes.
 - `web/crowd.js` -- It defines parseCrowd and failureSummary helpers with a MAX_VARIANTS constant, exported to window.SFCrowd or module.exports.
 - `web/index.html` -- A SceneForge web app with scenes, sprites, backdrops, and squads views, including sprite generation and image splitting features.
-- `web/regen.js` -- It is a JavaScript module that handles sprite regeneration and character suggestion via API polling and localStorage.
+- `web/regen.js` -- A JavaScript module that regenerates sprites using img2img and polls CharacterForge suggestions with localStorage persistence.
 - `web/scale.js` -- Exports a sprite scale utility with MIN 0.2, MAX 5, and a spriteScale function that validates scale values.
 - `web/squads.js` -- It defines a squads view that picks member sprites with counts, composes a group image via POST, and displays it with download links.
 - `web/style.css` -- CSS styles for a dark/light theme UI with variables, grid layouts, panels, modals, and an image editor.

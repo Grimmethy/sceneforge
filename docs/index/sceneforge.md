@@ -16,7 +16,7 @@
 - [[doc/index/sceneforge-server-tools|server/tools/]] -- 1 file
 - [[doc/index/sceneforge-src-squads|src/squads/]] -- 7 files
 - [[doc/index/sceneforge-src-utils|src/utils/]] -- 3 files
-- [[doc/index/sceneforge-test|test/]] -- 29 files
+- [[doc/index/sceneforge-test|test/]] -- 31 files
 - [[doc/index/sceneforge-test-web|test/web/]] -- 1 file
 - [[doc/index/sceneforge-ui|ui/]] -- 1 file
 - [[doc/index/sceneforge-web|web/]] -- 13 files
