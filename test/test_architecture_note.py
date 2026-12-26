@@ -31,6 +31,22 @@ class ArchitectureNoteTest(unittest.TestCase):
         missing = [m for m in CORE_MODULES if "server/core/%s.py" % m not in note]
         self.assertEqual(missing, [], "core modules missing from the note")
 
+    def test_route_table_lines_point_at_handlers(self):
+        note = _read(NOTE)
+        lines = _read(APP).splitlines()
+        rows = re.findall(r"^\|[^|\n]*\|[^|\n]*\|[ \t]*`(\w+)`[ \t]*\|[ \t]*(\d+)[ \t]*\|[ \t]*$", note, re.M)
+        self.assertGreaterEqual(len(rows), 30, "route table rows not found")
+        bad = []
+        for handler, num in rows:
+            i = int(num) - 1
+            if i < 0 or i >= len(lines) or not lines[i].startswith("@app."):
+                bad.append("%s: line %s is not an @app decorator" % (handler, num))
+                continue
+            names = [m.group(1) for m in (re.match(r"def (\w+)\(", l) for l in lines[i + 1:i + 4]) if m]
+            if not names or names[0] != handler:
+                bad.append("%s: line %s does not decorate it" % (handler, num))
+        self.assertEqual(bad, [], "route table line numbers are wrong")
+
     def test_note_states_port_and_upload_defaults(self):
         note = _read(NOTE) if os.path.isfile(NOTE) else ""
         self.assertIn("7439", note, "SCENEFORGE_PORT default 7439 not in note")
