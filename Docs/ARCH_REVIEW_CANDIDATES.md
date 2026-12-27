@@ -26,18 +26,18 @@ Introduce a `store.load_asset(kind, aid) -> PIL.Image` method that internally re
 Benefits:
 The HTTP layer is freed from file-I/O and decoding details, making it easier to swap storage backends without touching route code. Caching or streaming can be added inside `store.load_asset` transparently. The `cut.load` dependency is consolidated in one place, reducing the surface area that must be updated if the image format or decoder changes.
 
-### AC-3 · Global gc.collect() inside a core utility called from a threaded Flask app
+### AC-3 · Global a forced garbage collection inside a core utility called from a threaded Flask app
 Strength: Worth exploring
 Files: server/core/cut.py, server/app.py
 
 Problem:
-`cut_out` in `server/core/cut.py` wraps its `rembg` session teardown in a `try/finally` block that calls `gc.collect()`. Because `server/app.py` runs Flask with `threaded=True`, multiple requests can invoke `cut_out` concurrently. `gc.collect()` is a process-wide operation: it forces a full collection cycle that can pause or interfere with other threads mid-allocation, producing latency spikes that are hard to attribute. The decision to trigger a global GC is a resource-management concern that belongs to the application or runtime, not to a utility function in the core image library. This creates a hidden coupling between `cut.py`'s internal cleanup and `app.py`'s threading model.
+`cut_out` in `server/core/cut.py` wraps its `rembg` session teardown in a `try/finally` block that calls `a forced garbage collection`. Because `server/app.py` runs Flask with `threaded=True`, multiple requests can invoke `cut_out` concurrently. `a forced garbage collection` is a process-wide operation: it forces a full collection cycle that can pause or interfere with other threads mid-allocation, producing latency spikes that are hard to attribute. The decision to trigger a global garbage collection is a resource-management concern that belongs to the application or runtime, not to a utility function in the core image library. This creates a hidden coupling between `cut.py`'s internal cleanup and `app.py`'s threading model.
 
 Solution:
-Remove the explicit `gc.collect()` call from `cut_out`. Rely on the `rembg` session's own context-manager or `close()` semantics to release the underlying model, and let Python's reference-counting and the interpreter's periodic automatic GC handle reclamation. If a deterministic release is truly needed for the `rembg` model, encapsulate it in a `store`-level or application-level resource manager (e.g., a context manager in `app.py`) that can coordinate collection at a safe point (between request batches) rather than inside every individual call.
+Remove the explicit `a forced garbage collection` call from `cut_out`. Rely on the `rembg` session's own context-manager or `close()` semantics to release the underlying model, and let Python's reference-counting and the interpreter's periodic automatic garbage collection handle reclamation. If a deterministic release is truly needed for the `rembg` model, encapsulate it in a `store`-level or application-level resource manager (e.g., a context manager in `app.py`) that can coordinate collection at a safe point (between request batches) rather than inside every individual call.
 
 Benefits:
-Eliminates an unpredictable global side-effect from a per-request code path, reducing tail-latency spikes under concurrent load. `cut.py` becomes a pure image-processing utility with no assumptions about the hosting process's threading model, making it safe to reuse in scripts, tests, or single-threaded workers without dragging in GC-timing concerns.
+Eliminates an unpredictable global side-effect from a per-request code path, reducing tail-latency spikes under concurrent load. `cut.py` becomes a pure image-processing utility with no assumptions about the hosting process's threading model, making it safe to reuse in scripts, tests, or single-threaded workers without dragging in garbage collection-timing concerns.
 
 ### AC-4 · Duplicated server limit constant in client-side code
 Strength: Strong

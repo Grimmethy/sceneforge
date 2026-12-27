@@ -14,7 +14,7 @@ import os
 import sys
 import textwrap
 
-COMFY = os.environ.get("COMFYUI_DIR", "/media/model-cache/github/TheAgent/app/tools/ComfyUI")
+COMFY = os.environ.get("COMFYUI_DIR", "")   # split.py always sets it
 AUX = os.path.join(COMFY, "custom_nodes", "comfyui_controlnet_aux")
 
 

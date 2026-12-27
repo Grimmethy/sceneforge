@@ -16,7 +16,9 @@ from PIL import Image
 
 from . import cut
 
-DEFAULT_CLI = "/media/model-cache/github/photocraft-trial/app/*/bin/photocraft-cli"
+# Optional tools are looked for beside this repo; PHOTOCRAFT_CLI and COMFYUI_DIR override that.
+SIBLINGS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+DEFAULT_CLI = os.path.join(glob.escape(SIBLINGS), "photocraft-trial", "app", "*", "bin", "photocraft-cli")
 
 
 def cli_path():
@@ -83,7 +85,9 @@ def detect_boxes(img, min_frac=0.004, grow=6):
     return sorted(boxes)
 
 
-COMFY_DIR = os.environ.get("COMFYUI_DIR", "/media/model-cache/github/TheAgent/app/tools/ComfyUI")
+COMFY_DIR = os.environ.get("COMFYUI_DIR") or next(
+    (p for p in (os.path.join(SIBLINGS, "TheAgent", "app", "tools", "ComfyUI"), os.path.join(SIBLINGS, "ComfyUI")) if os.path.isdir(p)),
+    os.path.join(SIBLINGS, "ComfyUI"))
 OPENPOSE_SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "openpose_people.py")
 
 
