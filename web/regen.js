@@ -82,6 +82,7 @@
     $('rgGo').disabled = true; showOut(false); job = null;
     try {
       const {job_id} = await api(`/api/sprites/${ed.id}/regenerate`, {prompt: $('rgPrompt').value, negative: $('rgNeg').value, denoise: +$('rgDenoise').value, pose: $('rgPose').checked});
+      if (!job_id) throw new Error('regenerate did not return a job id');
       for (;;) {
         const j = await api('/api/jobs/' + job_id);
         $('rgStatus').textContent = j.status === 'running' ? j.stage + '…' : '';
