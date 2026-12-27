@@ -103,6 +103,27 @@ class SceneExportLoadTest(unittest.TestCase):
         r = self.c.post("/api/scenes/%s/export" % sc["id"])
         self.assertNotEqual(r.status_code, 200, "Export should fail with malformed background")
 
+    def test_load_asset_storeerror_during_export_is_400_json(self):
+        """When store.load_asset raises StoreError during export, the route answers 400 with a JSON error field."""
+        from unittest import mock
+
+        sid = self.c.post("/api/sprites/upload?name=Test", data=png((255, 0, 0, 255), (40, 100), "RGBA")).get_json()["id"]
+        sc = self.c.post("/api/scenes", json={"name": "Test Scene"}).get_json()
+        sc.update(
+            width=320,
+            height=180,
+            layers=[{"id": "a", "sprite": sid, "x": 0.5, "y": 0.9, "h": 0.5}],
+        )
+        self.c.put("/api/scenes/" + sc["id"], json=sc)
+
+        with mock.patch.object(store, "load_asset", side_effect=store.StoreError("forced load failure")):
+            r = self.c.post("/api/scenes/%s/export" % sc["id"])
+        self.assertEqual(r.status_code, 400)
+        body = r.get_json()
+        self.assertIsNotNone(body)
+        self.assertIn("error", body)
+        self.assertIn("forced load failure", body["error"])
+
 
 if __name__ == "__main__":
     unittest.main()
