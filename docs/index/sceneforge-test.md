@@ -5,12 +5,14 @@ Back to the [[doc/index/sceneforge|repo map]].
 
 ## regen
 
+- `test/regen-job-loop.test.js` -- Tests the regenerate loop in regen.js using a VM context with stubbed api and sleep functions.
 - `test/regen-wait.test.js` -- It contains Node tests asserting the absence of an old wait string, the presence of a queued status line, exactly one 30-second setTimeout, and a cleared hint timer.
 - `test/regen.test.js` -- Tests for web/regen.js using node:test, vm, and stubbed globals to verify suggestion polling behavior.
 
 ## split
 
 - `test/split-poll.test.js` -- Tests for spWait in web/split.js using node:test with mocked api and spNap.
+- `test/split-spwait.test.mjs` -- Node.js tests verifying that spWait polls a job endpoint and resolves or rejects based on status responses.
 - `test/split-zoom.test.js` -- It contains Node.js tests that statically check index.html and split.js for a split zoom overlay implementation.
 
 ## test
@@ -28,7 +30,7 @@ Back to the [[doc/index/sceneforge|repo map]].
 - `test/test_props.py` -- The file contains Python unit tests for a strip_props function and sprite_spec generation with no_props option.
 - `test/test_run_cycle.py` -- It defines eight run cycle poses and a character look for sprite generation without GPU or network.
 - `test/test_scale.py` -- It defines unit tests for per-sprite scale PATCHing and composite rendering.
-- `test/test_scene_export_load.py` -- Tests that scene export skips missing layers and raises on malformed asset files.
+- `test/test_scene_export_load.py` -- Python unittest cases covering scene export behavior with missing or malformed background and sprite assets.
 - `test/test_sceneforge.py` -- A Python test file using unittest to verify a server app's API endpoints for backgrounds, sprites, scenes, and concurrent exports.
 - `test/test_squad.py` -- It defines a helper to render a rectangle image, a lambda for member counts, and unittest classes for layout and subject extraction.
 - `test/test_store_read_asset.py` -- A Python unittest module verifying store.read_asset returns stored bytes, originals, and raises StoreError for missing or unknown assets.
@@ -41,6 +43,7 @@ Back to the [[doc/index/sceneforge|repo map]].
 - `test/boxedit.test.js` -- Tests handleAt, applyDrag, and cursorFor functions of a box editing module with assertions on resize, move, and cursor behavior.
 - `test/crowd.test.js` -- Tests parseCrowd and failureSummary functions with assertions on parsing, limits, and error summaries.
 - `test/edtools.test.js` -- It tests floodSelect, polygonMask, sideMask, applyMask, extract, and History functions.
+- `test/phone_scenes_layout.test.js` -- Tests that the Scenes editor stacks to one column at phone width using CSS media query assertions.
 - `test/scale.test.js` -- Tests spriteScale function with valid, invalid, missing, and boundary scale values.
 - `test/spwait.test.js` -- Tests spWait polling, stall warnings, retries, and timing using a fake clock and vm sandbox.
 - `test/squads.test.js` -- Tests layoutEngine presets, background removal, compose output, determinism, and metadata structure.
