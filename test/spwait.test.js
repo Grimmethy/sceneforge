@@ -78,8 +78,8 @@ test('each poll waits exactly 3000 ms of fake time before the next (naps recorde
 });
 
 test('no stall warning when the job finishes on the poll where the elapsed time first reaches 5 minutes', async () => {
-  // poll n sees elapsed (n-1)*3000 ms; poll 102 sees exactly 300000 ms, which is not past the threshold
-  const h = load(runningThen(101, 'R'));       // poll 102 is done, so the warning check never runs
+  // poll n sees elapsed (n-1)*3000 ms; poll 101 sees exactly 300000 ms, which is not past the threshold
+  const h = load(runningThen(101, 'R'));       // poll 101 is the last running poll (warning check runs at 300000 ms and must stay silent); poll 102 is done
   await h.spWait('j5', 'Find people', () => {});
   assert.strictEqual(h.warns.length, 0, 'no warning at exactly 5 minutes');
 });
