@@ -79,7 +79,7 @@ textarea{width:100%;min-height:54px}
   header nav button{flex:1 0 auto}
   #status{flex:1 1 100%;order:4}
   .editor{grid-template-columns:minmax(0,1fr)}
-  #stageWrap{order:1}.editor>.panel:first-child{order:2}.editor>.panel:last-child{order:3}
+  .editor>.panel:first-child{order:1}#stageWrap{order:2}.editor>.panel:last-child{order:3}
   .panel{max-height:none}.thumbs{grid-template-columns:repeat(4,1fr)}
   .bar{gap:6px}.bar input[type=text]{flex:1 1 140px;min-width:0}
   .cards,#splitPrevCards{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -87,6 +87,12 @@ textarea{width:100%;min-height:54px}
   .form label,.form .wide{min-width:0}.form select,.form input[type=text],.form input[type=number],.form textarea{width:100%;min-width:0}
   .mbox{max-width:100vw;max-height:100vh;border-radius:0}
   #edCanvas{max-width:92vw}
+}
+
+/* Under ~600px the Scenes view stacks to one column: backdrop picker, then canvas, then layers (F1). */
+@media (max-width: 600px){
+  .editor{grid-template-columns:1fr}
+  .editor>.panel:first-child{order:1}#stageWrap{order:2}.editor>.panel:last-child{order:3}
 }
 
 /* ---- phone editor (pass 2, F12): the sprite comes right after one scrolling tool row; Save/Close stay in view ---- */
