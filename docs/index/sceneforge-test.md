@@ -42,7 +42,7 @@ Back to the [[doc/index/sceneforge|repo map]].
 - `test/crowd.test.js` -- Tests parseCrowd and failureSummary functions with assertions on parsing, limits, and error summaries.
 - `test/edtools.test.js` -- It tests floodSelect, polygonMask, sideMask, applyMask, extract, and History functions.
 - `test/scale.test.js` -- Tests spriteScale function with valid, invalid, missing, and boundary scale values.
-- `test/spwait.test.js` -- Tests for spNap and spWait extracted from web/split.js, run in a vm sandbox with a fake clock.
+- `test/spwait.test.js` -- Tests spWait polling, stall warnings, retries, and timing using a fake clock and vm sandbox.
 - `test/squads.test.js` -- Tests layoutEngine presets, background removal, compose output, determinism, and metadata structure.
 - `test/tilt.test.js` -- Tests for tilt geometry functions including toLayerSpace, rotatedCorners, clampTilt, and nudgeTilt.
 <!-- wiki-index:end -->
