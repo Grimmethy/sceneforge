@@ -11,6 +11,7 @@ Back to the [[doc/index/sceneforge|repo map]].
 ## split
 
 - `test/split-poll.test.js` -- Tests for spWait in web/split.js using node:test with mocked api and spNap.
+- `test/split-spwait.test.mjs` -- Node.js tests verifying that spWait polls a job endpoint and resolves or rejects based on status responses.
 - `test/split-zoom.test.js` -- It contains Node.js tests that statically check index.html and split.js for a split zoom overlay implementation.
 
 ## test
@@ -28,7 +29,7 @@ Back to the [[doc/index/sceneforge|repo map]].
 - `test/test_props.py` -- The file contains Python unit tests for a strip_props function and sprite_spec generation with no_props option.
 - `test/test_run_cycle.py` -- It defines eight run cycle poses and a character look for sprite generation without GPU or network.
 - `test/test_scale.py` -- It defines unit tests for per-sprite scale PATCHing and composite rendering.
-- `test/test_scene_export_load.py` -- Tests that scene export skips missing layers and raises on malformed asset files.
+- `test/test_scene_export_load.py` -- Python unittest cases covering scene export behavior with missing or malformed background and sprite assets.
 - `test/test_sceneforge.py` -- A Python test file using unittest to verify a server app's API endpoints for backgrounds, sprites, scenes, and concurrent exports.
 - `test/test_squad.py` -- It defines a helper to render a rectangle image, a lambda for member counts, and unittest classes for layout and subject extraction.
 - `test/test_store_read_asset.py` -- A Python unittest module verifying store.read_asset returns stored bytes, originals, and raises StoreError for missing or unknown assets.
