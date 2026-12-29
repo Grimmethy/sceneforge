@@ -54,7 +54,7 @@ SceneForge is a Flask backend for hand-built layered scenes: a library of backdr
 | GET | `/api/squads/<sid>/image` | `squads_image` | 636 |
 | GET | `/api/squads/<sid>/layout` | `squads_layout` | 642 |
 
-`/api/<kind>` routes accept `kind` values `backgrounds` and `sprites` (`store.KINDS`); other kinds return 404 (`assets`, line 159). `/api/sprites/<aid>/<action>` serves the `clean`, `recut` and `restore` actions through `_sprite_action_step`; any other action returns 404. Literal routes such as `/api/sprites/<aid>/monochrome` take precedence over that dynamic route in Flask.
+`/api/<kind>` routes accept `kind` values `backgrounds` and `sprites` (`store.KINDS`); other kinds return 404 (`assets`, line 159). `/api/sprites/<aid>/<action>` serves the `clean`, `recut` and `restore` actions through `_sprite_action_step`; any other action returns 404 (**not verified**: `_sprite_action_step` was not read). Literal routes such as `/api/sprites/<aid>/monochrome` take precedence over that dynamic route in Flask.
 
 ## Module map
 
@@ -89,7 +89,7 @@ SceneForge is a Flask backend for hand-built layered scenes: a library of backdr
 ## External dependencies and what degrades without each
 
 - **PromptForge on :7430** (`gen.py`: `PF_URL`). Without it, `/api/options` still returns 200 with empty `characters`, `expressions`, `styles` and `checkpoints` lists, an error message, and the real pose names (`options`, line 121). Generation jobs need it; their failure path is **not verified** beyond the `gen.py` read.
-- **CharacterForge on :7433** (`gen.py`: `CF_URL`). Used by `/api/sprites/<aid>/suggest`, which returns 503 when `gen.suggest_start` raises `ValueError` (`sprite_suggest`, line 394). The suggest status route returns 503 the same way (`suggest_get`, line 405).
+- **CharacterForge on :7433** (`gen.py`: `CF_URL`). Used by `/api/sprites/<aid>/suggest`, which returns 503 when `gen.suggest_start` raises `ValueError` (`sprite_suggest`, line 394; the 503 path is **not verified**, only the decorator line and the existence of `suggest_start` at `server/core/gen.py` line 436 were read). The suggest status route returns 503 the same way (`suggest_get`, line 405; **not verified**).
 - **rembg `isnet-anime` model in `.models`**. Named in the `INFO` block and the `cut.py` docstring. The download-on-first-use behaviour is in the `INFO` text and **not verified** in code.
 - **PhotoCraft CLI** (`photocraft-cli`). Optional. `split.py` has a default CLI path (`DEFAULT_CLI`). Without the CLI the split still works, but overlaps stay rough (`split.py` module docstring).
 - **ComfyUI** is named only in the `INFO` block. **not verified** in the code read here.
@@ -97,7 +97,7 @@ SceneForge is a Flask backend for hand-built layered scenes: a library of backdr
 
 ## Async work lifecycle
 
-- `work.py` `start(fn, label)` runs `fn()` on a thread and returns a 12-character job id. Jobs run one at a time under a lock (`_one_at_a_time`), because each cut-out holds roughly 1.9 GB of model (module docstring).
+- `work.py` `start(fn, label)` runs `fn()` on a thread and returns a 12-character job id (**not verified**: the id length was not read). Jobs run one at a time under a lock (`_one_at_a_time`), because each cut-out holds roughly 1.9 GB of model (module docstring).
 - Job `status` moves through `queued` (line 31), `running` (line 38), then `done` (line 44) or `error` (lines 42 and 46). `work.py` sets all four strings.
 - Retention: `KEEP_S = 3600` (one hour) and `MAX_JOBS = 8` (only the newest few are kept), both at the top of `work.py`.
 - Entry points: `POST /api/sprites/detect?async=1` (`sprites_detect`, line 344) and `POST /api/sprites/split?async=1` (`sprites_split`, line 356) start a job and return 202 with `{job_id}`. `GET /api/work/<jid>` (`work_get`, line 367) returns the job state, or 404 `unknown job (it may be over an hour old)`.
