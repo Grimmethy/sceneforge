@@ -8,11 +8,46 @@ REPO = os.path.dirname(HERE)
 APP = os.path.join(REPO, "server", "app.py")
 NOTE = os.path.join(REPO, "Docs", "ARCHITECTURE-core-server.md")
 CORE_MODULES = ("arrange", "cut", "gen", "poses", "split", "store", "work")
+DECORATOR_RE = re.compile(r'@app\.route\("([^"]+)"')
+ROW_RE = re.compile(r"^\|[^|\n]*\|[ \t]*`(/[^`]*)`[ \t]*\|[ \t]*`\w+`[ \t]*\|[ \t]*\d+[ \t]*\|[ \t]*$", re.M)
 
 
 def _read(path):
     with open(path, encoding="utf-8") as f:
         return f.read()
+
+
+def _app_routes(app_text):
+    return DECORATOR_RE.findall(app_text)
+
+
+def _unnamed_routes(note, app_text):
+    """Route paths from app_text that the note does not name as a whole backticked path.
+    A bare substring test would accept /api/sprites because /api/sprites/upload contains it."""
+    return sorted(set(p for p in _app_routes(app_text) if "`%s`" % p not in note))
+
+
+def _unnamed_modules(note):
+    """Core modules that the note does not name as a whole backticked server/core/<m>.py path."""
+    return [m for m in CORE_MODULES if "`server/core/%s.py`" % m not in note]
+
+
+def _route_row_problems(note, app_text):
+    """Compare the route table's backticked path column with the @app.route paths as sorted lists.
+    Reports duplicate rows, routes with no row and rows with no route."""
+    rows = ROW_RE.findall(note)
+    routes = _app_routes(app_text)
+    problems = []
+    if not routes:
+        problems.append("no @app.route decorators found in server/app.py")
+    dupes = sorted(set(r for r in rows if rows.count(r) > 1))
+    if dupes:
+        problems.append("duplicate route table rows: %s" % ", ".join(dupes))
+    if sorted(rows) != sorted(routes):
+        no_row = sorted(set(routes) - set(rows))
+        no_route = sorted(set(rows) - set(routes))
+        problems.append("routes with no row: %s; rows with no route: %s" % (no_row, no_route))
+    return problems
 
 
 class ArchitectureNoteTest(unittest.TestCase):
@@ -21,23 +56,44 @@ class ArchitectureNoteTest(unittest.TestCase):
 
     def test_every_route_path_in_app_is_named_in_note(self):
         note = _read(NOTE) if os.path.isfile(NOTE) else ""
-        paths = re.findall(r'@app\.route\("([^"]+)"', _read(APP))
-        self.assertTrue(paths, "no @app.route paths found in server/app.py")
-        missing = sorted(set(p for p in paths if p not in note))
-        self.assertEqual(missing, [], "route paths missing from the note")
+        app = _read(APP)
+        self.assertTrue(_app_routes(app), "no @app.route paths found in server/app.py")
+        self.assertEqual(_unnamed_routes(note, app), [], "route paths missing from the note")
 
     def test_note_names_each_core_module(self):
         note = _read(NOTE) if os.path.isfile(NOTE) else ""
-        missing = [m for m in CORE_MODULES if "server/core/%s.py" % m not in note]
-        self.assertEqual(missing, [], "core modules missing from the note")
+        self.assertEqual(_unnamed_modules(note), [], "core modules missing from the note")
 
     def test_route_table_has_one_row_per_route(self):
         note = _read(NOTE)
         app = _read(APP)
-        rows = re.findall(r"^\|[^|\n]*\|[ \t]*`(/[^`]*)`[ \t]*\|[ \t]*`\w+`[ \t]*\|[ \t]*\d+[ \t]*\|[ \t]*$", note, re.M)
-        routes = re.findall(r"@app\.route\(", app)
-        self.assertTrue(routes, "no @app.route decorators found in server/app.py")
-        self.assertEqual(len(rows), len(routes), "route table rows do not match the @app.route decorators in server/app.py")
+        self.assertTrue(_app_routes(app), "no @app.route decorators found in server/app.py")
+        self.assertEqual(_route_row_problems(note, app), [], "route table does not match the @app.route decorators in server/app.py")
+
+    def test_mutant_prefix_route_is_not_named(self):
+        # The note names only /api/sprites/upload; /api/sprites must still be reported missing.
+        app = '@app.route("/api/sprites")\n'
+        note = "| POST | `/api/sprites/upload` | `asset_upload` | 289 |\n"
+        self.assertEqual(_unnamed_routes(note, app), ["/api/sprites"])
+
+    def test_mutant_duplicate_row_in_place_of_route_is_reported(self):
+        app = '@app.route("/a")\n@app.route("/b")\n'
+        note = "| GET | `/a` | `a` | 1 |\n| GET | `/a` | `a` | 1 |\n"
+        problems = " ".join(_route_row_problems(note, app))
+        self.assertIn("duplicate route table rows: /a", problems)
+        self.assertIn("/b", problems)
+
+    def test_mutant_route_with_no_row_is_reported(self):
+        app = '@app.route("/a")\n@app.route("/b")\n'
+        note = "| GET | `/a` | `a` | 1 |\n"
+        self.assertNotEqual(_route_row_problems(note, app), [])
+
+    def test_mutant_row_removed_from_real_note_is_reported(self):
+        note = _read(NOTE)
+        app = _read(APP)
+        removed = "\n".join(l for l in note.splitlines() if not l.startswith("| GET | `/api/backlog` |"))
+        self.assertNotEqual(removed, note.rstrip("\n"), "test setup: the backlog row was not found in the note")
+        self.assertIn("/api/backlog", " ".join(_route_row_problems(removed, app)))
 
     def test_each_core_module_has_a_file(self):
         missing = [m for m in CORE_MODULES if not os.path.isfile(os.path.join(REPO, "server", "core", m + ".py"))]
