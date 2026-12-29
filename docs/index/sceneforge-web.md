@@ -19,9 +19,9 @@ Back to the [[doc/index/sceneforge|repo map]].
 - `web/boxedit.js` -- It exports a pure geometry module with functions to determine grab handles, apply drag transformations, and compute CSS cursors for boxes.
 - `web/crowd.js` -- It defines parseCrowd and failureSummary helpers with a MAX_VARIANTS constant, exported to window.SFCrowd or module.exports.
 - `web/index.html` -- A SceneForge web app with scenes, sprites, backdrops, and squads views, including sprite generation and image splitting features.
-- `web/regen.js` -- A JavaScript module that regenerates sprites using img2img and polls CharacterForge suggestions with localStorage persistence.
+- `web/regen.js` -- A JavaScript module implementing sprite regeneration and suggestion features with localStorage persistence and polling.
 - `web/scale.js` -- Exports a sprite scale utility with MIN 0.2, MAX 5, and a spriteScale function that validates scale values.
 - `web/squads.js` -- It defines a squads view that picks member sprites with counts, composes a group image via POST, and displays it with download links.
-- `web/style.css` -- CSS styles for a dark/light theme UI with variables, grid layouts, panels, modals, and an image editor.
+- `web/style.css` -- A CSS stylesheet defining dark and light themes, layout grids, component styles, and a viewer overlay for a web application.
 - `web/tilt.js` -- It exports tilt geometry functions including clampTilt, nudgeTilt, toLayerSpace, and rotatedCorners.
 <!-- wiki-index:end -->

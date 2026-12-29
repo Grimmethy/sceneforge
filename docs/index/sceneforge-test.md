@@ -5,6 +5,7 @@ Back to the [[doc/index/sceneforge|repo map]].
 
 ## regen
 
+- `test/regen-job-loop.test.js` -- Tests the regenerate loop in regen.js using a VM context with stubbed api and sleep functions.
 - `test/regen-wait.test.js` -- It contains Node tests asserting the absence of an old wait string, the presence of a queued status line, exactly one 30-second setTimeout, and a cleared hint timer.
 - `test/regen.test.js` -- Tests for web/regen.js using node:test, vm, and stubbed globals to verify suggestion polling behavior.
 
@@ -42,6 +43,7 @@ Back to the [[doc/index/sceneforge|repo map]].
 - `test/boxedit.test.js` -- Tests handleAt, applyDrag, and cursorFor functions of a box editing module with assertions on resize, move, and cursor behavior.
 - `test/crowd.test.js` -- Tests parseCrowd and failureSummary functions with assertions on parsing, limits, and error summaries.
 - `test/edtools.test.js` -- It tests floodSelect, polygonMask, sideMask, applyMask, extract, and History functions.
+- `test/phone_scenes_layout.test.js` -- Tests that the Scenes editor stacks to one column at phone width using CSS media query assertions.
 - `test/scale.test.js` -- Tests spriteScale function with valid, invalid, missing, and boundary scale values.
 - `test/spwait.test.js` -- Tests spWait polling, stall warnings, retries, and timing using a fake clock and vm sandbox.
 - `test/squads.test.js` -- Tests layoutEngine presets, background removal, compose output, determinism, and metadata structure.
