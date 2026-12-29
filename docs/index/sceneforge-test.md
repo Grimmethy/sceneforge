@@ -17,7 +17,7 @@ Back to the [[doc/index/sceneforge|repo map]].
 
 ## test
 
-- `test/test_architecture_note.py` -- A Python test that verifies a markdown architecture note matches server/app.py routes, core modules, and default settings.
+- `test/test_architecture_note.py` -- It is a Python unittest file that checks a markdown architecture note against server code.
 - `test/test_arrange.py` -- It contains Python unit tests for the arrange.surround function with helper functions and test cases.
 - `test/test_banner.py` -- It is a Python unittest file testing banner rendering, scene cleaning, and compositing.
 - `test/test_battle.py` -- It defines a unittest class with helper functions and tests for the battle_stage function.
@@ -43,9 +43,9 @@ Back to the [[doc/index/sceneforge|repo map]].
 - `test/boxedit.test.js` -- Tests handleAt, applyDrag, and cursorFor functions of a box editing module with assertions on resize, move, and cursor behavior.
 - `test/crowd.test.js` -- Tests parseCrowd and failureSummary functions with assertions on parsing, limits, and error summaries.
 - `test/edtools.test.js` -- It tests floodSelect, polygonMask, sideMask, applyMask, extract, and History functions.
-- `test/phone_scenes_layout.test.js` -- Tests that the Scenes editor stacks to one column at phone width using CSS media query assertions.
+- `test/phone_scenes_layout.test.js` -- A Node test asserting phone-width CSS rules in web/style.css stack the Scenes editor into one column.
 - `test/scale.test.js` -- Tests spriteScale function with valid, invalid, missing, and boundary scale values.
-- `test/spwait.test.js` -- Tests spWait polling, stall warnings, retries, and timing using a fake clock and vm sandbox.
+- `test/spwait.test.js` -- A Node test that extracts a code block from a script and verifies its polling, stall warning, and error handling behavior in a sandbox.
 - `test/squads.test.js` -- Tests layoutEngine presets, background removal, compose output, determinism, and metadata structure.
 - `test/tilt.test.js` -- Tests for tilt geometry functions including toLayerSpace, rotatedCorners, clampTilt, and nudgeTilt.
 <!-- wiki-index:end -->
