@@ -5,7 +5,7 @@ Back to the [[doc/index/sceneforge|repo map]].
 
 ## files
 
-- `Docs/ARCHITECTURE-core-server.md` -- It describes the SceneForge core server's architecture, including routes, modules, and configuration defaults.
+- `Docs/ARCHITECTURE-core-server.md` -- The file documents the SceneForge core server architecture, including its purpose, layers, route table, module map, and configuration defaults.
 - `Docs/ARCH_REVIEW_CANDIDATES.md` -- The file lists four architecture review candidates with problems, solutions, and benefits.
 - `Docs/BACKLOG.md` -- The file lists eight pending tasks and ten completed features for a scene editor, including crowd sprites, layer tilt, and surround arrangement.
 - `Docs/OBSERVABILITY_FIX_CANDIDATES.md` -- The file lists two observability fix candidates with problems, solutions, and benefits.
