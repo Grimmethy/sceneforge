@@ -31,6 +31,18 @@ class ArchitectureNoteTest(unittest.TestCase):
         missing = [m for m in CORE_MODULES if "server/core/%s.py" % m not in note]
         self.assertEqual(missing, [], "core modules missing from the note")
 
+    def test_route_table_has_one_row_per_route(self):
+        note = _read(NOTE)
+        app = _read(APP)
+        rows = re.findall(r"^\|[^|\n]*\|[ \t]*`(/[^`]*)`[ \t]*\|[ \t]*`\w+`[ \t]*\|[ \t]*\d+[ \t]*\|[ \t]*$", note, re.M)
+        routes = re.findall(r"@app\.route\(", app)
+        self.assertTrue(routes, "no @app.route decorators found in server/app.py")
+        self.assertEqual(len(rows), len(routes), "route table rows do not match the @app.route decorators in server/app.py")
+
+    def test_each_core_module_has_a_file(self):
+        missing = [m for m in CORE_MODULES if not os.path.isfile(os.path.join(REPO, "server", "core", m + ".py"))]
+        self.assertEqual(missing, [], "core module files missing from server/core/")
+
     def test_route_table_lines_point_at_handlers(self):
         note = _read(NOTE)
         lines = _read(APP).splitlines()
